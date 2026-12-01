@@ -8,6 +8,7 @@ import ErrorState from '../../components/common/ErrorState';
 import SharedPostCard from '../../components/posts/SharedPostCard';
 import SharePostModal from '../../components/posts/SharePostModal';
 import LikeButton from '../../components/posts/LikeButton';
+import PostComments from '../../components/posts/PostComments';
 
 export default function PublicPostPage() {
   const { postId } = useParams(),
@@ -162,6 +163,8 @@ export default function PublicPostPage() {
           </div>
         </article>
       )}
+
+      {post && <PostComments post={post} />}
 
       {post && (
         <SharePostModal

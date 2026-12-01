@@ -5,6 +5,7 @@ import { getApiErrorMessage } from "../../services/api";
 import "./PrivatePosts.css";
 import SharePostModal from "../../components/posts/SharePostModal";
 import LikeButton from "../../components/posts/LikeButton";
+import PostComments from "../../components/posts/PostComments";
 
 function PostContent({ post, onReload, onAccessLost }) {
   const [editing, setEditing] = useState(false),
@@ -182,6 +183,7 @@ function PostContent({ post, onReload, onAccessLost }) {
           )}
         </div>
       </article>
+      <PostComments post={post} />
       {error && (
         <p role="alert" className="text-red-600 dark:text-red-300">
           {error}
