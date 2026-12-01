@@ -6,6 +6,7 @@ import api from '../../services/api';
 
 const formats = [
   {id:'original_pdf', label:'Original Paper (PDF)', description:'Direct download of the original research publication PDF document.'},
+  {id:'summary_pdf', label:'AI Summary Report (PDF)', description:'Formatted PDF of the AI-generated summary, paper metadata, citations, and source references.'},
   {id:'pdf', label:'Annotated Research Report (PDF)', description:'Original paper with highlights, followed by readable pages of saved summaries, annotations, section tags, and citations.'},
   {id:'markdown', label:'Markdown Document (.md)', description:'Complete research notes, saved summaries, section tags, citations, and source coordinates.'},
   {id:'bibtex', label:'BibTeX Citation (.bib)', description:'The paper and its recorded references, with summaries and annotations in the research notes field.'},
@@ -24,6 +25,18 @@ export default function PaperExportModal({paper, isOpen, onClose}) {
         const response = await api.get(`/papers/${paper.id}/pdf`, { responseType: 'blob', timeout: 90000 });
         const cleanTitle = (paper.title || 'research-paper').replace(/[^a-zA-Z0-9._-]/g, '_');
         const filename = `${cleanTitle}.pdf`;
+        const url = URL.createObjectURL(response.data);
+        const link = document.createElement('a');
+        link.href = url; link.download = filename; document.body.appendChild(link); link.click(); link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        setSuccess(true);
+        return;
+      }
+
+      if (format === 'summary_pdf') {
+        const response = await api.get(`/papers/${paper.id}/export/summary-pdf`, { responseType: 'blob', timeout: 90000 });
+        const cleanTitle = (paper.title || 'research-paper').replace(/[^a-zA-Z0-9._-]/g, '_');
+        const filename = response.headers['content-disposition']?.match(/filename="([^"]+)"/)?.[1] || `${cleanTitle}_summary.pdf`;
         const url = URL.createObjectURL(response.data);
         const link = document.createElement('a');
         link.href = url; link.download = filename; document.body.appendChild(link); link.click(); link.remove();
@@ -67,7 +80,7 @@ export default function PaperExportModal({paper, isOpen, onClose}) {
       </fieldset>
       <p className="mt-4 text-xs text-theme-muted">Exports include saved content visible in this paper’s shared library. Generating an export does not call AI.</p>
       {error && <p role="alert" className="mt-4 text-sm text-rose-400">{error}</p>}
-      {success && <p role="status" className="mt-4 text-sm text-emerald-400">{format === 'original_pdf' || format === 'pdf' ? 'PDF downloaded successfully.' : 'Export downloaded successfully.'}</p>}
+      {success && <p role="status" className="mt-4 text-sm text-emerald-400">{format === 'original_pdf' || format === 'pdf' || format === 'summary_pdf' ? 'PDF downloaded successfully.' : 'Export downloaded successfully.'}</p>}
     </Modal>
   );
 }
