@@ -295,6 +295,12 @@ export default function PublicFeedPage() {
                       initialLikeCount={post.like_count ?? 0}
                     />
                     <Link
+                      to={`/feed/${post.id}#comments`}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-indigo-700 dark:text-slate-300 dark:hover:text-indigo-300"
+                    >
+                      Comments ({post.comment_count ?? 0})
+                    </Link>
+                    <Link
                       to={`/feed/${post.id}`}
                       aria-label={`Read post: ${post.title}`}
                       className="ml-auto inline-flex min-h-10 items-center gap-1.5 text-sm font-semibold text-indigo-700 dark:text-indigo-300"

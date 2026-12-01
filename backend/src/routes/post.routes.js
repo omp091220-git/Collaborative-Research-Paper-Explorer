@@ -31,6 +31,11 @@ import {
   unlikePost,
   getPostLikeStatus,
 } from "../controllers/postLike.controller.js";
+import {
+  listPostComments,
+  createPostComment,
+  removePostComment,
+} from "../controllers/postComment.controller.js";
 import { validateSessionSync } from "../services/session.service.js";
 
 const router = Router();
@@ -97,6 +102,17 @@ router.post("/:id/repost", authenticateToken, shareToPlatform);
 router.get("/:postId/like", optionalAuthenticate, getPostLikeStatus);
 router.post("/:postId/like", authenticateToken, likePost);
 router.delete("/:postId/like", authenticateToken, unlikePost);
+
+// --------------------------------------------------------------------------
+// FR-28: Social Post Comments
+// --------------------------------------------------------------------------
+router.get("/:postId/comments", optionalAuthenticate, listPostComments);
+router.post("/:postId/comments", authenticateToken, createPostComment);
+router.delete(
+  "/:postId/comments/:commentId",
+  authenticateToken,
+  removePostComment
+);
 
 // 1. Create Post (Protected - FR-25 enforcement)
 router.post("/", authenticateToken, createPost);
