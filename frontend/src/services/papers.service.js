@@ -37,6 +37,11 @@ export const papersService = {
     return res.data;
   },
 
+  async checkDuplicates(payload) {
+    const res = await api.post('/papers/check-duplicates', payload);
+    return res.data;
+  },
+
   async getMyPapers(params = {}) {
     const res = await api.get('/papers/my', { params });
     return res.data;
