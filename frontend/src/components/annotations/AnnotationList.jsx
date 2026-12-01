@@ -6,16 +6,22 @@ import EmptyState from '../common/EmptyState';
 import ErrorState from '../common/ErrorState';
 import { MessageSquarePlus, MessageSquare, RefreshCw } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
+import { useAuth } from '../../context/AuthContext';
 import { annotationsService } from '../../services/annotations.service';
 import paperTagsService from '../../services/paperTags.service';
+import { getApiErrorMessage } from '../../services/api';
 
 export default function AnnotationList({
   paperId,
+  paperOwnerId = null,
   annotations: initialAnnotations,
   loading: initialLoading,
   onAddAnnotation,
+  isReadOnly = false,
 }) {
   const { addToast } = useToast();
+  const { isStudent } = useAuth();
+  const effectiveReadOnly = Boolean(isReadOnly || isStudent);
 
   const [annotations, setAnnotations] = useState(initialAnnotations || []);
   const [annotationTagsMap, setAnnotationTagsMap] = useState({});
@@ -55,7 +61,7 @@ export default function AnnotationList({
         setAnnotationTagsMap(map);
       }
     } catch (err) {
-      setError(err.response?.data?.error || 'Failed to retrieve annotations for this paper.');
+      setError(getApiErrorMessage(err, 'Failed to retrieve annotations for this paper.'));
     } finally {
       setLoading(false);
     }
@@ -70,6 +76,7 @@ export default function AnnotationList({
   }, [paperId, initialAnnotations, fetchAnnotations]);
 
   const handleOpenAdd = () => {
+    if (effectiveReadOnly) return;
     if (onAddAnnotation) {
       onAddAnnotation();
     } else {
@@ -79,6 +86,7 @@ export default function AnnotationList({
   };
 
   const handleEdit = (annot) => {
+    if (effectiveReadOnly) return;
     setAnnotationToEdit(annot);
     setModalOpen(true);
   };
@@ -96,8 +104,9 @@ export default function AnnotationList({
       addToast({
         type: 'error',
         title: 'Delete Failed',
-        message: err.response?.data?.error || 'Could not delete annotation.',
+        message: getApiErrorMessage(err, 'Could not delete annotation.'),
       });
+      throw err;
     }
   };
 
@@ -126,24 +135,24 @@ export default function AnnotationList({
       : annotations.filter((a) => a.page_number === Number(selectedPage));
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5 text-theme-main">
       {/* Header with Page Filter & Add CTA */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
-        <div className="flex items-center gap-2">
-          <MessageSquare className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-          <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 pb-4 border-b border-theme-subtle">
+        <div className="flex items-center gap-2.5">
+          <MessageSquare className="w-4 h-4 text-violet-400" />
+          <h3 className="text-sm sm:text-base font-bold text-theme-main">
             Paper Annotations ({annotations.length})
           </h3>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2.5 flex-wrap">
           {pages.length > 1 && (
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs text-slate-500 dark:text-slate-400">Filter Page:</span>
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-theme-muted">Page:</span>
               <select
                 value={selectedPage}
                 onChange={(e) => setSelectedPage(e.target.value)}
-                className="text-xs bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1 text-slate-800 dark:text-slate-200 cursor-pointer focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                className="text-xs bg-theme-elevated border border-white/10 rounded-xl px-2.5 py-1.5 text-theme-main cursor-pointer focus:outline-none focus:ring-2 focus:ring-violet-500/30"
               >
                 <option value="all">All Pages ({annotations.length})</option>
                 {pages.map((p) => (
@@ -167,14 +176,16 @@ export default function AnnotationList({
             </Button>
           )}
 
-          <Button
-            variant="primary"
-            size="xs"
-            onClick={handleOpenAdd}
-            iconLeft={MessageSquarePlus}
-          >
-            Add Annotation
-          </Button>
+          {!effectiveReadOnly && (
+            <Button
+              variant="primary"
+              size="xs"
+              onClick={handleOpenAdd}
+              iconLeft={MessageSquarePlus}
+            >
+              Add Note
+            </Button>
+          )}
         </div>
       </div>
 
@@ -189,26 +200,31 @@ export default function AnnotationList({
 
       {/* Loading state */}
       {loading && !error ? (
-        <div className="py-12 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
-          <span className="w-5 h-5 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin" />
+        <div className="py-12 text-center text-xs text-theme-muted flex items-center justify-center gap-2.5">
+          <span className="w-4 h-4 border-2 border-violet-500 border-t-transparent rounded-full animate-spin" />
           <span className="font-medium">Loading research notes...</span>
         </div>
       ) : !error && filtered.length === 0 ? (
         <EmptyState
           icon={MessageSquare}
           title={selectedPage === 'all' ? 'No annotations yet' : `No annotations on Page ${selectedPage}`}
-          description="Add text comments, figure highlights, or page notes to collaborate with colleagues."
-          actionLabel="Add First Annotation"
-          onAction={handleOpenAdd}
-          actionIcon={MessageSquarePlus}
+          description={
+            effectiveReadOnly
+              ? 'No annotations yet. You can explore annotations added by researchers when they become available.'
+              : 'Add comments, highlight passages, or record mathematical insights on this preprint.'
+          }
+          actionLabel={!effectiveReadOnly ? 'Add First Annotation' : undefined}
+          onAction={!effectiveReadOnly ? handleOpenAdd : undefined}
+          actionIcon={!effectiveReadOnly ? MessageSquarePlus : undefined}
         />
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-3.5">
           {filtered.map((item) => (
             <AnnotationCard
               key={item.id}
               annotation={item}
               tags={annotationTagsMap[item.id] || []}
+              paperOwnerId={paperOwnerId}
               onEdit={handleEdit}
               onDelete={handleDelete}
             />
@@ -217,7 +233,7 @@ export default function AnnotationList({
       )}
 
       {/* Modal for adding/editing */}
-      {modalOpen && (
+      {!effectiveReadOnly && modalOpen && (
         <AddAnnotationModal
           paperId={paperId}
           isOpen={modalOpen}

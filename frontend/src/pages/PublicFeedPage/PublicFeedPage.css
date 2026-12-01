@@ -1,0 +1,22 @@
+/* Match the app's selected theme, including the global form backgrounds. */
+.public-feed-form {
+  background: var(--bg-card);
+  border-color: var(--border-strong);
+}
+.public-feed-form label,
+.public-feed-form input,
+.public-feed-form select {
+  color: var(--text-main);
+}
+.public-feed-form input,
+.public-feed-form select {
+  background: var(--bg-main);
+  color-scheme: light;
+}
+.public-feed-form input::placeholder {
+  color: var(--text-secondary) !important;
+}
+.dark .public-feed-form input,
+.dark .public-feed-form select {
+  color-scheme: dark;
+}

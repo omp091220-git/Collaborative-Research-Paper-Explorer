@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useSearchParams, Link, useNavigate } from 'react-router-dom';
 import {
   FilePlus,
@@ -15,8 +15,10 @@ import {
   MapPin,
   Sparkles,
   Layers,
+  Loader2,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useInfiniteScroll } from '../../hooks/useInfiniteScroll';
 import papersService from '../../services/papers.service';
 import tagsService from '../../services/tags.service';
 import PageHeader from '../../components/layout/PageHeader';
@@ -25,7 +27,6 @@ import PaperCard from '../../components/papers/PaperCard';
 import PaperListItem from '../../components/papers/PaperListItem';
 import PaperSummaryModal from '../../components/papers/PaperSummaryModal';
 import PaperUploadModal from '../../components/papers/PaperUploadModal';
-import Pagination from '../../components/common/Pagination';
 import EmptyState from '../../components/common/EmptyState';
 import ErrorState from '../../components/common/ErrorState';
 import ErrorBoundary from '../../components/common/ErrorBoundary';
@@ -36,6 +37,8 @@ import {
   LoadingSkeletonList,
 } from '../../components/common/LoadingSkeleton';
 import { formatDate } from '../../utils/formatters';
+
+const EXPLORE_BATCH_SIZE = 12;
 
 export default function ExplorePapersPage() {
   const { isAdmin, hasPermission } = useAuth();
@@ -50,7 +53,6 @@ export default function ExplorePapersPage() {
   const urlTopic = searchParams.get('topic') || '';
   const urlSource = searchParams.get('source') || 'all';
   const urlSort = searchParams.get('sort') || 'newest';
-  const urlPage = parseInt(searchParams.get('page') || '1', 10);
 
   // Active view tab ('papers' | 'topics')
   const [activeTab, setActiveTab] = useState(urlTab);
@@ -62,7 +64,13 @@ export default function ExplorePapersPage() {
   const [selectedSource, setSelectedSource] = useState(urlSource);
   const [sortBy, setSortBy] = useState(urlSort);
   const [viewMode, setViewMode] = useState('grid');
-  const [currentPage, setCurrentPage] = useState(urlPage);
+
+  // Infinite Scroll & Pagination state
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState(null);
+  const abortControllerRef = useRef(null);
 
   // Data state
   const [papers, setPapers] = useState([]);
@@ -80,7 +88,6 @@ export default function ExplorePapersPage() {
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
 
   const canUpload = hasPermission('papers:upload') || isAdmin;
-  const itemsPerPage = 9;
 
   // ── Debounce Search Input (300ms) for paper search ──────────────────
   useEffect(() => {
@@ -100,8 +107,15 @@ export default function ExplorePapersPage() {
     setSelectedTopic(urlTopic);
     setSelectedSource(urlSource);
     setSortBy(urlSort);
-    setCurrentPage(urlPage);
-  }, [urlTab, urlQ, urlTopic, urlSource, urlSort, urlPage]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [urlTab, urlQ, urlTopic, urlSource, urlSort]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    return () => {
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
+    };
+  }, []);
 
   // Push debounced search to URL query params safely without breaking in-flight typing
   useEffect(() => {
@@ -120,14 +134,12 @@ export default function ExplorePapersPage() {
   // Push state updates to URL parameters
   const updateUrlParam = (key, value) => {
     const params = new URLSearchParams(searchParams);
-    if (!value || value === 'all' || (key === 'sort' && value === 'newest') || (key === 'page' && Number(value) <= 1) || (key === 'tab' && value === 'papers')) {
+    if (!value || value === 'all' || (key === 'sort' && value === 'newest') || (key === 'tab' && value === 'papers')) {
       params.delete(key);
     } else {
       params.set(key, String(value));
     }
-    if (key !== 'page') {
-      params.delete('page');
-    }
+    params.delete('page');
     setSearchParams(params, { replace: true });
   };
 
@@ -164,14 +176,24 @@ export default function ExplorePapersPage() {
       .catch((err) => console.warn('Failed to load taxonomy tree:', err));
   }, []);
 
-  // ── 2. Fetch Papers with Backend Search & Filters ──────────────────────────
+  // ── 2. Fetch Papers with Backend Search & Filters (Infinite Scroll Initial Batch) ────
   const fetchPapers = useCallback(async () => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     setLoading(true);
     setError(null);
+    setLoadMoreError(null);
+    setPage(1);
+    setHasMore(true);
+
     try {
       const params = {
-        page: currentPage,
-        limit: itemsPerPage,
+        page: 1,
+        limit: EXPLORE_BATCH_SIZE,
         sort: sortBy,
       };
 
@@ -179,11 +201,20 @@ export default function ExplorePapersPage() {
       if (selectedTopic) params.topic = selectedTopic;
       if (selectedSource && selectedSource !== 'all') params.source = selectedSource;
 
-      const res = await papersService.getPapers(params);
-      const paperList = res.papers || res.data || (Array.isArray(res) ? res : []);
+      const res = await papersService.getPapers(params, { signal: controller.signal });
+      const paperList = res.papers || res.data?.papers || (Array.isArray(res) ? res : []);
+      const total = res.total ?? res.pagination?.total ?? paperList.length;
+
       setPapers(paperList);
-      setTotalPapers(res.total || paperList.length);
+      setTotalPapers(total);
+      setPage(1);
+
+      const hasNext = res.pagination?.hasNextPage ?? (paperList.length >= EXPLORE_BATCH_SIZE && paperList.length < total);
+      setHasMore(Boolean(hasNext));
     } catch (err) {
+      if (err.name === 'CanceledError' || err.name === 'AbortError' || err.code === 'ERR_CANCELED') {
+        return;
+      }
       setError(
         err.response?.data?.error ||
           err.message ||
@@ -192,7 +223,63 @@ export default function ExplorePapersPage() {
     } finally {
       setLoading(false);
     }
-  }, [currentPage, debouncedSearch, selectedTopic, selectedSource, sortBy]);
+  }, [debouncedSearch, selectedTopic, selectedSource, sortBy]);
+
+  const loadMorePapers = useCallback(async () => {
+    if (loading || loadingMore || !hasMore) return;
+
+    setLoadingMore(true);
+    setLoadMoreError(null);
+    const nextPage = page + 1;
+
+    try {
+      const params = {
+        page: nextPage,
+        limit: EXPLORE_BATCH_SIZE,
+        sort: sortBy,
+      };
+
+      if (debouncedSearch.trim()) params.search = debouncedSearch.trim();
+      if (selectedTopic) params.topic = selectedTopic;
+      if (selectedSource && selectedSource !== 'all') params.source = selectedSource;
+
+      const res = await papersService.getPapers(params);
+      const nextBatch = res.papers || res.data?.papers || (Array.isArray(res) ? res : []);
+
+      if (nextBatch.length === 0) {
+        setHasMore(false);
+      } else {
+        setPapers((prev) => {
+          const existingIds = new Set(prev.map((p) => p.id));
+          const uniqueNew = nextBatch.filter((p) => !existingIds.has(p.id));
+          return [...prev, ...uniqueNew];
+        });
+
+        const total = res.total ?? res.pagination?.total ?? (papers.length + nextBatch.length);
+        setTotalPapers(total);
+
+        const hasNext = res.pagination?.hasNextPage ?? (nextBatch.length >= EXPLORE_BATCH_SIZE);
+        setHasMore(Boolean(hasNext));
+        setPage(nextPage);
+      }
+    } catch (err) {
+      if (err.name === 'CanceledError' || err.name === 'AbortError' || err.code === 'ERR_CANCELED') {
+        return;
+      }
+      setLoadMoreError(
+        err.response?.data?.error ||
+          err.message ||
+          'Failed to load more papers.'
+      );
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [loading, loadingMore, hasMore, page, papers.length, debouncedSearch, selectedTopic, selectedSource, sortBy]);
+
+  const sentinelRef = useInfiniteScroll({
+    onIntersect: loadMorePapers,
+    enabled: hasMore && !loading && !loadingMore && !loadMoreError && activeTab === 'papers',
+  });
 
   useEffect(() => {
     if (activeTab === 'papers') {
@@ -227,7 +314,6 @@ export default function ExplorePapersPage() {
     setSelectedTopic('');
     setSelectedSource('all');
     setSortBy('newest');
-    setCurrentPage(1);
     setSearchParams({}, { replace: true });
   };
 
@@ -258,20 +344,20 @@ export default function ExplorePapersPage() {
       />
 
       {/* Discovery Navigation Tabs */}
-      <div className="border-b border-slate-200 dark:border-slate-800">
+      <div className="border-b border-theme-subtle">
         <nav className="flex space-x-2 sm:space-x-4 overflow-x-auto scrollbar-none" aria-label="Explorer Tabs">
           <button
             type="button"
             onClick={() => handleTabChange('papers')}
-            className={`py-3 px-3 border-b-2 text-xs sm:text-sm flex items-center gap-2 whitespace-nowrap cursor-pointer transition-colors ${
+            className={`py-3.5 px-3 border-b-2 text-xs sm:text-sm flex items-center gap-2 whitespace-nowrap cursor-pointer transition-colors ${
               activeTab === 'papers'
-                ? 'border-indigo-600 text-indigo-700 dark:text-indigo-400 font-bold'
-                : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-medium'
+                ? 'border-violet-500 text-violet-400 font-bold'
+                : 'border-transparent text-theme-muted hover:text-theme-main font-medium'
             }`}
           >
             <BookOpen className="w-4 h-4" />
             <span>Papers Explorer</span>
-            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
+            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-theme-elevated text-theme-secondary border border-white/10">
               {totalPapers}
             </span>
           </button>
@@ -279,20 +365,18 @@ export default function ExplorePapersPage() {
           <button
             type="button"
             onClick={() => handleTabChange('topics')}
-            className={`py-3 px-3 border-b-2 text-xs sm:text-sm flex items-center gap-2 whitespace-nowrap cursor-pointer transition-colors ${
+            className={`py-3.5 px-3 border-b-2 text-xs sm:text-sm flex items-center gap-2 whitespace-nowrap cursor-pointer transition-colors ${
               activeTab === 'topics'
-                ? 'border-purple-600 text-purple-700 dark:text-purple-400 font-bold'
-                : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-medium'
+                ? 'border-cyan-400 text-cyan-300 font-bold'
+                : 'border-transparent text-theme-muted hover:text-theme-main font-medium'
             }`}
           >
-            <FolderTree className="w-4 h-4 text-purple-500" />
+            <FolderTree className="w-4 h-4 text-cyan-400" />
             <span>Topic Explorer (FR-10)</span>
-            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-purple-50 dark:bg-purple-950 text-purple-700 dark:text-purple-300">
+            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
               {flatTags.length} Topics
             </span>
           </button>
-
-
         </nav>
       </div>
 
@@ -376,7 +460,7 @@ export default function ExplorePapersPage() {
                   ))}
                 </div>
               ) : (
-                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 shadow-xs">
+                <div className="space-y-3">
                   {papers.map((paper) => (
                     <PaperListItem
                       key={paper.id}
@@ -387,19 +471,41 @@ export default function ExplorePapersPage() {
                 </div>
               )}
 
-              {/* Pagination */}
-              <div className="pt-4">
-                <Pagination
-                  currentPage={currentPage}
-                  totalItems={totalPapers}
-                  itemsPerPage={itemsPerPage}
-                  onPageChange={(p) => {
-                    setCurrentPage(p);
-                    updateUrlParam('page', p);
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                />
-              </div>
+              {/* Infinite Scroll Indicators & Sentinel */}
+              {loadingMore && (
+                <div className="mt-4 space-y-3">
+                  {viewMode === 'grid' ? (
+                    <LoadingSkeletonGrid count={3} />
+                  ) : (
+                    <LoadingSkeletonList count={3} />
+                  )}
+                  <div className="flex items-center justify-center gap-2 text-xs text-theme-muted py-2">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-violet-400" />
+                    <span>Loading more papers...</span>
+                  </div>
+                </div>
+              )}
+
+              {loadMoreError && (
+                <div className="mt-4 p-4 bg-rose-500/10 border border-rose-500/30 rounded-xl text-xs text-rose-300 flex items-center justify-between">
+                  <span>{loadMoreError}</span>
+                  <button
+                    type="button"
+                    onClick={loadMorePapers}
+                    className="px-3 py-1 bg-rose-600 hover:bg-rose-500 text-white rounded-lg font-bold transition-colors"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
+
+              {!hasMore && papers.length > 0 && (
+                <div className="mt-8 text-center text-xs text-theme-muted py-4 border-t border-theme-subtle">
+                  You've reached the end of the collection.
+                </div>
+              )}
+
+              <div ref={sentinelRef} className="h-4 w-full" />
             </>
           )}
         </div>
@@ -411,13 +517,13 @@ export default function ExplorePapersPage() {
       {activeTab === 'topics' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Left Column (4 cols): Topic Hierarchy Selector */}
-          <div className="lg:col-span-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-xs space-y-3 h-[750px] flex flex-col">
-            <div className="border-b border-slate-200 dark:border-slate-800 pb-2">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <FolderTree className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+          <div className="lg:col-span-4 bg-theme-card rounded-2xl border border-theme-subtle p-4 shadow-xs space-y-3 h-[750px] flex flex-col">
+            <div className="border-b border-theme-subtle pb-2">
+              <h3 className="text-sm font-bold text-theme-main flex items-center gap-2">
+                <FolderTree className="w-4 h-4 text-violet-400" />
                 <span>Taxonomy Topic Selector</span>
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-theme-muted mt-0.5">
                 Select a topic to explore its research papers and child subtopics
               </p>
             </div>
@@ -432,25 +538,25 @@ export default function ExplorePapersPage() {
                     onClick={() => setActiveTopicForExplorer(t)}
                     className={`p-2.5 rounded-xl border transition cursor-pointer text-left select-none ${
                       isSelected
-                        ? 'bg-purple-50 dark:bg-purple-950/60 border-purple-500 shadow-xs'
-                        : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 bg-white dark:bg-slate-900'
+                        ? 'bg-violet-500/15 border-violet-500 shadow-xs'
+                        : 'border-theme-subtle hover:border-theme-strong bg-theme-elevated'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-slate-900 dark:text-white">
+                      <span className="text-xs font-bold text-theme-main">
                         {t.name}
                       </span>
                       {isSelected && (
-                        <span className="text-[10px] font-bold text-purple-600 dark:text-purple-400 bg-purple-100 dark:bg-purple-900/60 px-1.5 py-0.2 rounded-full">
+                        <span className="text-[10px] font-bold text-violet-300 bg-violet-500/20 px-1.5 py-0.5 rounded-full">
                           Active
                         </span>
                       )}
                     </div>
-                    <p className="text-[10px] font-mono text-purple-600 dark:text-purple-400 truncate mt-1">
+                    <p className="text-[10px] font-mono text-violet-400 truncate mt-1">
                       {t.canonicalPath}
                     </p>
                     {t.description && (
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1 mt-0.5">
+                      <p className="text-[11px] text-theme-muted line-clamp-1 mt-0.5">
                         {t.description}
                       </p>
                     )}
@@ -465,25 +571,25 @@ export default function ExplorePapersPage() {
             {activeTopicForExplorer ? (
               <>
                 {/* Active Topic Banner */}
-                <div className="p-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-2">
+                <div className="p-5 bg-theme-card rounded-2xl border border-theme-subtle shadow-xs space-y-2">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-xs font-bold uppercase tracking-wider text-purple-700 dark:text-purple-400">
+                    <span className="text-xs font-bold uppercase tracking-wider text-violet-400">
                       Topic Hierarchy Path
                     </span>
-                    <Badge variant="purple" size="xs">
+                    <Badge variant="violet" size="xs">
                       {activeTopicForExplorer.slug}
                     </Badge>
                   </div>
-                  <h2 className="text-xl font-extrabold text-slate-900 dark:text-white">
+                  <h2 className="text-xl font-extrabold text-theme-main">
                     {activeTopicForExplorer.canonicalPath}
                   </h2>
                   {activeTopicForExplorer.description && (
-                    <p className="text-xs text-slate-600 dark:text-slate-400">
+                    <p className="text-xs text-theme-secondary">
                       {activeTopicForExplorer.description}
                     </p>
                   )}
-                  <div className="pt-2 flex items-center gap-3 text-xs text-slate-500">
-                    <span className="font-semibold text-slate-800 dark:text-slate-200">
+                  <div className="pt-2 flex items-center gap-3 text-xs text-theme-muted">
+                    <span className="font-semibold text-theme-main">
                       {topicExplorerPapers.length} Research Paper{topicExplorerPapers.length === 1 ? '' : 's'} Categorized
                     </span>
                   </div>
@@ -493,9 +599,9 @@ export default function ExplorePapersPage() {
                 {loadingTopicPapers ? (
                   <LoadingSkeletonGrid count={4} />
                 ) : topicExplorerPapers.length === 0 ? (
-                  <div className="p-12 text-center bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 text-xs text-slate-500 space-y-2">
-                    <Tag className="w-8 h-8 text-slate-400 mx-auto" />
-                    <p className="font-bold text-slate-700 dark:text-slate-300">
+                  <div className="p-12 text-center bg-theme-card rounded-2xl border border-theme-subtle text-xs text-theme-muted space-y-2">
+                    <Tag className="w-8 h-8 text-theme-muted mx-auto" />
+                    <p className="font-bold text-theme-main">
                       No papers tagged under "{activeTopicForExplorer.name}" yet
                     </p>
                     <p>Open any paper in the workspace or tagging tool to assign this topic tag.</p>
@@ -513,7 +619,7 @@ export default function ExplorePapersPage() {
                 )}
               </>
             ) : (
-              <div className="p-12 text-center bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 text-slate-500">
+              <div className="p-12 text-center bg-theme-card rounded-2xl border border-theme-subtle text-theme-muted">
                 Select a topic from the left to view categorized research papers.
               </div>
             )}

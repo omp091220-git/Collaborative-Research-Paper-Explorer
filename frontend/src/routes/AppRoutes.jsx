@@ -15,8 +15,18 @@ const ForgotPasswordPage = lazy(() => import('../pages/ForgotPasswordPage/Forgot
 const ResetPasswordPage = lazy(() => import('../pages/ResetPasswordPage/ResetPasswordPage'));
 const VerifyEmailPage = lazy(() => import('../pages/VerifyEmailPage/VerifyEmailPage'));
 
+const PublicFeedLayout = lazy(() => import('../pages/PublicFeedPage/PublicFeedLayout'));
+const PublicFeedPage = lazy(() => import('../pages/PublicFeedPage/PublicFeedPage'));
+const PublicPostPage = lazy(() => import('../pages/PublicFeedPage/PublicPostPage'));
+const SharedPostPage = lazy(() => import('../pages/SharedPostPage/SharedPostPage'));
+
+const MyPostsPage = lazy(() => import('../pages/PrivatePostsPage/MyPostsPage'));
+const PrivatePostPage = lazy(() => import('../pages/PrivatePostsPage/PrivatePostPage'));
+
 const DashboardPage = lazy(() => import('../pages/DashboardPage/DashboardPage'));
 const ExplorePapersPage = lazy(() => import('../pages/ExplorePapersPage/ExplorePapersPage'));
+const MyPapersPage = lazy(() => import('../pages/MyPapersPage/MyPapersPage'));
+const AccessRequestsPage = lazy(() => import('../pages/AccessRequestsPage/AccessRequestsPage'));
 const PaperDetailsPage = lazy(() => import('../pages/PaperDetailsPage/PaperDetailsPage'));
 const LibraryPage = lazy(() => import('../pages/LibraryPage/LibraryPage'));
 const CollectionsPage = lazy(() => import('../pages/CollectionsPage/CollectionsPage'));
@@ -35,8 +45,8 @@ const NotFoundPage = lazy(() => import('../pages/NotFoundPage/NotFoundPage'));
 function PageLoader() {
   return (
     <div className="min-h-[50vh] flex flex-col items-center justify-center">
-      <Loader2 className="w-8 h-8 text-indigo-600 animate-spin" />
-      <span className="mt-3 text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+      <Loader2 className="w-8 h-8 text-violet-400 animate-spin" />
+      <span className="mt-3 text-sm font-medium text-theme-secondary">
         Loading view...
       </span>
     </div>
@@ -58,6 +68,15 @@ export default function AppRoutes() {
             <Route path="/reset-password" element={<ResetPasswordPage />} />
             <Route path="/verify-email" element={<VerifyEmailPage />} />
 
+            <Route element={<PublicFeedLayout />}>
+              <Route path="/feed" element={<PublicFeedPage />} />
+              <Route path="/feed/:postId" element={<PublicPostPage />} />
+            </Route>
+
+            {/* FR-29: Shared Post Link Resolution */}
+            <Route path="/share/posts/:token" element={<SharedPostPage />} />
+            <Route path="/posts/share/:token" element={<SharedPostPage />} />
+
             {/* Authenticated Workspace Routes */}
             <Route
               element={
@@ -67,7 +86,11 @@ export default function AppRoutes() {
               }
             >
               <Route path="/dashboard" element={<DashboardPage />} />
+              <Route path="/posts" element={<MyPostsPage />} />
+              <Route path="/posts/:postId" element={<PrivatePostPage />} />
               <Route path="/explore" element={<ExplorePapersPage />} />
+              <Route path="/my-papers" element={<MyPapersPage />} />
+              <Route path="/access-requests" element={<AccessRequestsPage />} />
               <Route path="/papers/:id" element={<PaperDetailsPage />} />
               <Route path="/library" element={<LibraryPage />} />
               <Route path="/bookmarks" element={<Navigate to="/library" replace />} />

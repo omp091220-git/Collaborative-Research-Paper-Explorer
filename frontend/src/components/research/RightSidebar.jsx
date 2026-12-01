@@ -53,6 +53,7 @@ export default function RightSidebar({
   canManageTaxonomy = true,
   isAdmin = false,
   currentUser = null,
+  paperUploaderId = null,
   width = 384,
   onSetSplitRatio,
 }) {
@@ -68,6 +69,31 @@ export default function RightSidebar({
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [itemToDelete, setItemToDelete] = useState(null);
   const [deleteType, setDeleteType] = useState('annotation'); // 'annotation' | 'paragraph' | 'topic'
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const isStudent = currentUser?.role === 'STUDENT';
+  const canDeleteAnnotationItem = (ann) => {
+    if (isStudent) return false;
+    const isAuthor = Boolean(currentUser?.id && ann?.created_by && ann.created_by === currentUser.id);
+    const isPaperOwner = Boolean(currentUser?.id && paperUploaderId && paperUploaderId === currentUser.id);
+    return Boolean(isAdmin || isAuthor || isPaperOwner);
+  };
+
+  const canEditAnnotationItem = (ann) => {
+    if (isStudent) return false;
+    const isAuthor = Boolean(currentUser?.id && ann?.created_by && ann.created_by === currentUser.id);
+    return Boolean(isAdmin || isAuthor);
+  };
+
+  const canRemoveTagAssignment = (assignment, ann) => {
+    if (isStudent) return false;
+    if (isAdmin) return true;
+    if (!currentUser?.id) return false;
+    const isPaperOwner = Boolean(paperUploaderId && paperUploaderId === currentUser.id);
+    const isAssigner = Boolean(assignment?.assigned_by && assignment.assigned_by === currentUser.id);
+    const isAnnotationAuthor = Boolean(ann?.created_by && ann.created_by === currentUser.id);
+    return isPaperOwner || isAssigner || isAnnotationAuthor;
+  };
 
   // Map tag assignments by annotation_id for fast lookup
   const assignmentsByAnnotation = useMemo(() => {
@@ -178,6 +204,7 @@ export default function RightSidebar({
 
   const handleConfirmDelete = async () => {
     if (!itemToDelete) return;
+    setIsDeleting(true);
     try {
       if (deleteType === 'annotation' || deleteType === 'paragraph') {
         await onDeleteAnnotation(itemToDelete.id);
@@ -188,6 +215,8 @@ export default function RightSidebar({
       setItemToDelete(null);
     } catch (err) {
       console.error('Delete error:', err);
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -386,7 +415,9 @@ export default function RightSidebar({
                 <MessageSquare className="w-8 h-8 mx-auto text-slate-600 stroke-1" />
                 <p className="text-xs font-medium">No annotations found</p>
                 <p className="text-[11px] text-slate-500 max-w-xs mx-auto">
-                  Select any sentence or paragraph in the PDF to create highlights, notes, and topic tags.
+                  {isStudent
+                    ? 'No annotations yet. You can explore annotations added by researchers when they become available.'
+                    : 'Select any sentence or paragraph in the PDF to create highlights, notes, and topic tags.'}
                 </p>
               </div>
             ) : (
@@ -440,7 +471,7 @@ export default function RightSidebar({
                           <MapPin className="w-3 h-3 text-indigo-400" />
                         </button>
 
-                        {onEditAnnotation && (
+                        {onEditAnnotation && canEditAnnotationItem(ann) && (
                           <button
                             type="button"
                             onClick={() => onEditAnnotation(ann)}
@@ -451,14 +482,16 @@ export default function RightSidebar({
                           </button>
                         )}
 
-                        <button
-                          type="button"
-                          onClick={() => requestDeleteAnnotation(ann)}
-                          className="p-1 rounded text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition cursor-pointer"
-                          title="Delete note"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                        </button>
+                        {canDeleteAnnotationItem(ann) && (
+                          <button
+                            type="button"
+                            onClick={() => requestDeleteAnnotation(ann)}
+                            className="p-1 rounded text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition cursor-pointer"
+                            title="Delete note"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -484,32 +517,36 @@ export default function RightSidebar({
                           >
                             <Tag className="w-2.5 h-2.5 text-purple-400" />
                             <span>{assignment.tag_name || assignment.name}</span>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onRemoveAnnotationTag(assignment.id);
-                              }}
-                              className="hover:text-rose-400 ml-0.5 cursor-pointer"
-                              title="Remove tag"
-                            >
-                              <X className="w-2.5 h-2.5" />
-                            </button>
+                            {canRemoveTagAssignment(assignment, ann) && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onRemoveAnnotationTag(assignment.id);
+                                }}
+                                className="hover:text-rose-400 ml-0.5 cursor-pointer"
+                                title="Remove tag"
+                              >
+                                <X className="w-2.5 h-2.5" />
+                              </button>
+                            )}
                           </span>
                         ))}
 
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onOpenTagPickerForAnnotation(ann);
-                          }}
-                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 text-[10px] font-semibold transition cursor-pointer"
-                          title="Assign topic tag to this annotation (FR-11)"
-                        >
-                          <Plus className="w-2.5 h-2.5" />
-                          <span>Tag</span>
-                        </button>
+                        {!isStudent && canManageTaxonomy && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onOpenTagPickerForAnnotation(ann);
+                            }}
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 text-[10px] font-semibold transition cursor-pointer"
+                            title="Assign topic tag to this annotation (FR-11)"
+                          >
+                            <Plus className="w-2.5 h-2.5" />
+                            <span>Tag</span>
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -668,7 +705,13 @@ export default function RightSidebar({
                 <Quote className="w-8 h-8 mx-auto text-emerald-600/60 stroke-1" />
                 <p className="text-xs font-bold text-slate-300">No Tagged Paragraphs Yet</p>
                 <p className="text-[11px] text-slate-500 max-w-xs mx-auto leading-relaxed">
-                  Select any sentence or paragraph in the PDF viewer, then click <strong className="text-purple-400 font-semibold">"Assign Tag"</strong> or <strong className="text-indigo-400 font-semibold">"Add Annotation"</strong> in the floating toolbar to save and tag passages.
+                  {isStudent
+                    ? 'No paragraph-level topic tags have been assigned to this paper yet.'
+                    : (
+                      <>
+                        Select any sentence or paragraph in the PDF viewer, then click <strong className="text-purple-400 font-semibold">"Assign Tag"</strong> or <strong className="text-indigo-400 font-semibold">"Add Annotation"</strong> in the floating toolbar to save and tag passages.
+                      </>
+                    )}
                 </p>
               </div>
             ) : (
@@ -711,7 +754,7 @@ export default function RightSidebar({
                           <span className="text-[10px]">Jump to PDF</span>
                         </button>
 
-                        {onEditAnnotation && (
+                        {onEditAnnotation && canEditAnnotationItem(ann) && (
                           <button
                             type="button"
                             onClick={() => onEditAnnotation(ann)}
@@ -722,14 +765,16 @@ export default function RightSidebar({
                           </button>
                         )}
 
-                        <button
-                          type="button"
-                          onClick={() => requestDeleteParagraph(ann)}
-                          className="p-1 rounded text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition cursor-pointer"
-                          title="Delete paragraph annotation"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                        </button>
+                        {canDeleteAnnotationItem(ann) && (
+                          <button
+                            type="button"
+                            onClick={() => requestDeleteParagraph(ann)}
+                            className="p-1 rounded text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition cursor-pointer"
+                            title="Delete paragraph annotation"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -742,17 +787,19 @@ export default function RightSidebar({
                     <div className="space-y-1.5 pt-1">
                       <div className="text-[10px] font-semibold text-slate-400 flex items-center justify-between">
                         <span>Assigned Topic Tags:</span>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onOpenTagPickerForAnnotation(ann);
-                          }}
-                          className="inline-flex items-center gap-1 text-purple-400 hover:text-purple-300 transition"
-                        >
-                          <Plus className="w-3 h-3" />
-                          <span>Add Tag</span>
-                        </button>
+                        {!isStudent && canManageTaxonomy && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onOpenTagPickerForAnnotation(ann);
+                            }}
+                            className="inline-flex items-center gap-1 text-purple-400 hover:text-purple-300 transition"
+                          >
+                            <Plus className="w-3 h-3" />
+                            <span>Add Tag</span>
+                          </button>
+                        )}
                       </div>
 
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -764,17 +811,19 @@ export default function RightSidebar({
                           >
                             <Tag className="w-2.5 h-2.5 text-purple-400" />
                             <span>{assignment.tag_name || assignment.name}</span>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onRemoveAnnotationTag(assignment.id);
-                              }}
-                              className="hover:text-rose-400 ml-0.5 cursor-pointer"
-                              title="Remove tag from this paragraph"
-                            >
-                              <X className="w-2.5 h-2.5" />
-                            </button>
+                            {canRemoveTagAssignment(assignment, ann) && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onRemoveAnnotationTag(assignment.id);
+                                }}
+                                className="hover:text-rose-400 ml-0.5 cursor-pointer"
+                                title="Remove tag from this paragraph"
+                              >
+                                <X className="w-2.5 h-2.5" />
+                              </button>
+                            )}
                           </span>
                         ))}
                       </div>
@@ -800,6 +849,7 @@ export default function RightSidebar({
       {/* Confirmation Dialog for Deletions */}
       <ConfirmationDialog
         isOpen={deleteConfirmOpen}
+        loading={isDeleting}
         onClose={() => {
           setDeleteConfirmOpen(false);
           setItemToDelete(null);
