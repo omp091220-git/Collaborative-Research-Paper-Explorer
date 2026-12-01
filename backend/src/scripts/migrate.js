@@ -32,6 +32,11 @@ async function runMigrations() {
     '20261114_messaging_groups.sql',
     '20261116_unify_group_participant_roles.sql',
     '20261116_structured_summaries.sql',
+    '20261117_legacy_annotation_and_tag_audit.sql',
+    '20261118_paper_ownership_visibility_access.sql',
+    '20261118_account_type_and_posts.sql',
+    '20261123_post_sharing.sql',
+    '20261123_fr41_publication_verification.sql',
     '20261130_google_avatar.sql',
   ];
   // Optionally run only one explicitly selected migration.
