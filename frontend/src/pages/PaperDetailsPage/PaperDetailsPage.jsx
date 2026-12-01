@@ -41,6 +41,7 @@ import CollaboratorsModal from '../../components/CollaboratorsModal';
 import CitationGraph from '../../components/CitationGraph';
 import RecommendedPapersModal from '../../components/RecommendedPapersModal';
 import PaperTagSection from '../../components/tagging/PaperTagSection';
+import AiTagSuggestionsSection from '../../components/tagging/AiTagSuggestionsSection';
 import paperTagsService from '../../services/paperTags.service';
 import tagsService from '../../services/tags.service';
 import ErrorState from '../../components/common/ErrorState';
@@ -614,6 +615,14 @@ export default function PaperDetailsPage() {
                 onRefresh={fetchPaperAssignments}
                 canAssign={!isStudent && (isAdmin || isResearcher)}
                 loading={loadingAssignments}
+              />
+
+              {/* FR-22 AI Suggested Tags (Existing Hierarchical Taxonomy) */}
+              <AiTagSuggestionsSection
+                paper={paper}
+                assignments={paperAssignments}
+                onRefresh={fetchPaperAssignments}
+                canAssign={!isStudent && (isAdmin || isResearcher)}
               />
 
               {/* Sections / Extracted Text if available */}

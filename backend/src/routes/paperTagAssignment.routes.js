@@ -31,6 +31,13 @@ router.post(
   controller.createAssignment
 );
 
+// FR-22: Generate ephemeral AI tag suggestions from existing hierarchical tags
+router.post(
+  '/paper/:paperId/suggest',
+  authorizeRoles(...EDIT_ROLES),
+  controller.suggestPaperTags
+);
+
 // List assignments by paper ID (RESTful path param)
 router.get(
   '/paper/:paperId',
