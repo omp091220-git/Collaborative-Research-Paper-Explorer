@@ -1,4 +1,5 @@
 import { exportPaperSummaryPdf } from '../services/summaryPdfExport.service.js';
+import { checkPaperAccess } from '../services/paperPermission.service.js';
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -16,6 +17,20 @@ export const exportSummaryPdf = async (req, res, next) => {
       return res.status(400).json({
         error: 'INVALID_PAPER_ID',
         message: 'A valid paper UUID is required to export summary PDF.',
+      });
+    }
+
+    const access = await checkPaperAccess(id, req.user, 'VIEW');
+    if (!access.allowed) {
+      if (access.reason === 'not_found') {
+        return res.status(404).json({
+          error: 'PAPER_NOT_FOUND',
+          message: 'The specified research paper does not exist.',
+        });
+      }
+      return res.status(403).json({
+        error: 'FORBIDDEN',
+        message: 'You do not have permission to export this private research paper.',
       });
     }
 
