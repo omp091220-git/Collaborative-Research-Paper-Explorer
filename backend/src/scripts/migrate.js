@@ -38,6 +38,7 @@ async function runMigrations() {
     '20261118_account_type_and_posts.sql',
     '20261123_post_sharing.sql',
     '20261123_fr41_publication_verification.sql',
+    '20261130_google_avatar.sql',
   ];
   // Optionally run only one explicitly selected migration.
   const onlyIndex = process.argv.indexOf('--only');

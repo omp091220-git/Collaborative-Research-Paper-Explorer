@@ -41,23 +41,24 @@ export const getSsoConfig = () => {
   return {
     enabled: env.sso.enabled,
     provider: "google",
-    name: "Google Workspace / Institutional SSO",
+    name: "Google",
+    buttonText: "Continue with Google",
     allowedDomains: env.allowedEmailDomains,
-    loginUrl: env.sso.enabled ? "/api/auth/sso/login" : null,
+    loginUrl: env.sso.enabled ? "/api/auth/google" : null,
   };
 };
 
-export const generateSsoAuthorizationUrl = () => {
+export const generateSsoAuthorizationUrl = (customRedirectUri) => {
   if (!env.sso.enabled) {
     throw createError(
-      "Institutional SSO is not configured on this server.",
+      "Google authentication is not configured on this server.",
       503
     );
   }
 
   if (!env.sso.clientId || !env.sso.clientSecret) {
     throw createError(
-      "OIDC_CLIENT_ID or OIDC_CLIENT_SECRET is missing.",
+      "GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET is missing.",
       503
     );
   }
@@ -74,9 +75,11 @@ export const generateSsoAuthorizationUrl = () => {
     .update(codeVerifier)
     .digest("base64url");
 
+  const redirectUri = customRedirectUri || env.sso.redirectUri;
+
   const params = new URLSearchParams({
     client_id: env.sso.clientId,
-    redirect_uri: env.sso.redirectUri,
+    redirect_uri: redirectUri,
     response_type: "code",
     scope: env.sso.scopes,
     state,
@@ -267,6 +270,7 @@ export const handleSsoCallback = async ({
     email,
     email_verified,
     name,
+    picture,
     hd, // Hosted G Suite / Google Workspace domain, if applicable
   } = payload;
 
@@ -324,6 +328,7 @@ export const handleSsoCallback = async ({
         provider: "google",
         providerSubjectId: sub,
         email: normalizedEmail,
+        pictureUrl: picture || null,
       });
       user = existingUser;
     } else {
@@ -343,6 +348,7 @@ export const handleSsoCallback = async ({
         provider: "google",
         providerSubjectId: sub,
         passwordHash,
+        avatarUrl: picture || null,
       });
     }
   }
@@ -354,6 +360,9 @@ export const handleSsoCallback = async ({
       id: user.id,
       email: user.email,
       role: user.role,
+      full_name: user.full_name,
+      avatar_url: picture || user.avatar_url || null,
+      picture: picture || user.avatar_url || null,
     },
     getValidatedJwtSecret(),
     { expiresIn: "8h" }
@@ -375,6 +384,8 @@ export const handleSsoCallback = async ({
       affiliation: user.affiliation,
       research_interests: user.research_interests,
       email_verified: user.email_verified,
+      avatar_url: picture || user.avatar_url || null,
+      picture: picture || user.avatar_url || null,
     },
   };
 };
