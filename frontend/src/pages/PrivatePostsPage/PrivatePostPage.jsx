@@ -4,6 +4,7 @@ import service from "../../services/privatePosts.service";
 import { getApiErrorMessage } from "../../services/api";
 import "./PrivatePosts.css";
 import SharePostModal from "../../components/posts/SharePostModal";
+import LikeButton from "../../components/posts/LikeButton";
 
 function PostContent({ post, onReload, onAccessLost }) {
   const [editing, setEditing] = useState(false),
@@ -162,7 +163,11 @@ function PostContent({ post, onReload, onAccessLost }) {
             (paper permissions are checked separately)
           </p>
         )}
-        <div className="flex flex-wrap gap-2 pt-2">
+        <div className="flex flex-wrap items-center gap-2 pt-2">
+          <LikeButton
+            postId={post.id}
+            initialLikeCount={post.like_count ?? 0}
+          />
           <button type="button" onClick={() => setShareOpen(true)}>Share post</button>
           {post.can_manage && privatePost && (
             <button

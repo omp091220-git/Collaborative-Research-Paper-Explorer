@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import './PublicFeedPage.css';
+import LikeButton from '../../components/posts/LikeButton';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   Globe,
@@ -289,6 +290,10 @@ export default function PublicFeedPage() {
                         </span>
                       </Link>
                     )}
+                    <LikeButton
+                      postId={post.id}
+                      initialLikeCount={post.like_count ?? 0}
+                    />
                     <Link
                       to={`/feed/${post.id}`}
                       aria-label={`Read post: ${post.title}`}

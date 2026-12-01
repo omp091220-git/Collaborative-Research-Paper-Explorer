@@ -7,6 +7,7 @@ import { getApiErrorMessage } from '../../services/api';
 import ErrorState from '../../components/common/ErrorState';
 import SharedPostCard from '../../components/posts/SharedPostCard';
 import SharePostModal from '../../components/posts/SharePostModal';
+import LikeButton from '../../components/posts/LikeButton';
 
 export default function PublicPostPage() {
   const { postId } = useParams(),
@@ -144,8 +145,12 @@ export default function PublicPostPage() {
             </div>
           )}
 
-          {/* Bottom Share Action */}
-          <div className="mt-8 pt-4 border-t border-slate-100 dark:border-slate-800 flex justify-end">
+          {/* Bottom Like & Share Actions */}
+          <div className="mt-8 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
+            <LikeButton
+              postId={post.id}
+              initialLikeCount={post.like_count ?? 0}
+            />
             <button
               type="button"
               onClick={() => setIsShareOpen(true)}

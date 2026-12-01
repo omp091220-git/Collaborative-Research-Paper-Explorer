@@ -26,6 +26,11 @@ import {
   shareToPlatform,
   getPostPreview,
 } from "../controllers/postShare.controller.js";
+import {
+  likePost,
+  unlikePost,
+  getPostLikeStatus,
+} from "../controllers/postLike.controller.js";
 import { validateSessionSync } from "../services/session.service.js";
 
 const router = Router();
@@ -85,6 +90,13 @@ router.get("/:id/preview", optionalAuthenticate, getPostPreview);
 router.get("/:id/share", optionalAuthenticate, getShareLink);
 router.post("/:id/share", optionalAuthenticate, getShareLink);
 router.post("/:id/repost", authenticateToken, shareToPlatform);
+
+// --------------------------------------------------------------------------
+// FR-27: Post Likes & Unlikes
+// --------------------------------------------------------------------------
+router.get("/:postId/like", optionalAuthenticate, getPostLikeStatus);
+router.post("/:postId/like", authenticateToken, likePost);
+router.delete("/:postId/like", authenticateToken, unlikePost);
 
 // 1. Create Post (Protected - FR-25 enforcement)
 router.post("/", authenticateToken, createPost);
