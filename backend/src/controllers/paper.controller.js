@@ -20,6 +20,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import pool from "../config/database.js";
+import { checkPublicationDuplicates } from "../services/publicationDeduplication.service.js";
 
 import {
   insertPaper,
@@ -344,6 +345,39 @@ export const importPaper = async (req, res, next) => {
     if (destPath) {
       safeUnlink(destPath);
     }
+    return next(error);
+  }
+};
+
+/**
+ * POST /api/papers/check-duplicates
+ * FR-40: Non-destructive pre-upload / pre-import publication deduplication check.
+ */
+export const checkPaperDuplicates = async (req, res, next) => {
+  try {
+    const {
+      doi,
+      arxiv_id,
+      arxivId,
+      title,
+      authors,
+      publication_year,
+      publicationYear,
+    } = req.body || {};
+
+    const result = await checkPublicationDuplicates({
+      doi,
+      arxiv_id,
+      arxivId,
+      title,
+      authors,
+      publication_year,
+      publicationYear,
+      userId: req.user?.id,
+    });
+
+    return res.status(200).json(result);
+  } catch (error) {
     return next(error);
   }
 };

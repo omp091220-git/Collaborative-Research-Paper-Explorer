@@ -23,6 +23,8 @@ export default function PaperUploadModal({ isOpen, onClose, onPaperUploaded, onS
   // arXiv Form
   const [arxivId, setArxivId] = useState('');
   const [importLoading, setImportLoading] = useState(false);
+  const [dedupLoading, setDedupLoading] = useState(false);
+  const [dedupResult, setDedupResult] = useState(null);
 
   const fileInputRef = useRef(null);
 
@@ -33,6 +35,7 @@ export default function PaperUploadModal({ isOpen, onClose, onPaperUploaded, onS
     setAuthors('');
     setArxivId('');
     setUploadProgress(0);
+    setDedupResult(null);
     setUploadLoading(false);
     setImportLoading(false);
     if (fileInputRef.current) fileInputRef.current.value = '';
@@ -66,6 +69,26 @@ export default function PaperUploadModal({ isOpen, onClose, onPaperUploaded, onS
       // Auto-populate title cleanly from filename
       const cleanName = selected.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
       setTitle(cleanName);
+    }
+  };
+
+  const handleCheckDuplicates = async () => {
+    const authorList = authors
+      .split(',')
+      .map((a) => a.trim())
+      .filter(Boolean);
+    setDedupLoading(true);
+    try {
+      const payload =
+        activeTab === 'arxiv'
+          ? { arxiv_id: arxivId.trim() }
+          : { title: title.trim(), authors: authorList };
+      const data = await papersService.checkDuplicates(payload);
+      setDedupResult(data);
+    } catch (err) {
+      showError('Duplicate Check Failed', err.response?.data?.error || err.message || 'Could not check duplicates.');
+    } finally {
+      setDedupLoading(false);
     }
   };
 
@@ -270,9 +293,38 @@ export default function PaperUploadModal({ isOpen, onClose, onPaperUploaded, onS
             </div>
           )}
 
+          {dedupResult && (
+            <div className="p-3 rounded-xl border border-theme-subtle bg-theme-elevated text-xs space-y-1.5">
+              <div className="font-semibold text-theme-main">
+                Duplicate Check: <span className="text-violet-400">{dedupResult.classification}</span>
+              </div>
+              {dedupResult.matches?.length > 0 ? (
+                <ul className="space-y-1 text-[11px] text-theme-secondary">
+                  {dedupResult.matches.slice(0, 3).map((m, idx) => (
+                    <li key={`${m.source_table}-${m.id || idx}`}>
+                      • <strong>{m.title || 'Untitled'}</strong> ({m.classification} — {m.reason})
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-[11px] text-emerald-400">No matching publications found. Safe to upload.</p>
+              )}
+            </div>
+          )}
+
           <div className="flex justify-end gap-2.5 pt-3 border-t border-theme-subtle">
             <Button variant="outline" size="sm" onClick={handleClose} disabled={uploadLoading}>
               Cancel
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              type="button"
+              onClick={handleCheckDuplicates}
+              loading={dedupLoading}
+              disabled={!title.trim()}
+            >
+              Check Duplicates
             </Button>
             <Button
               variant="primary"
@@ -314,9 +366,38 @@ export default function PaperUploadModal({ isOpen, onClose, onPaperUploaded, onS
             </p>
           </div>
 
+          {dedupResult && (
+            <div className="p-3 rounded-xl border border-theme-subtle bg-theme-elevated text-xs space-y-1.5">
+              <div className="font-semibold text-theme-main">
+                Duplicate Check: <span className="text-violet-400">{dedupResult.classification}</span>
+              </div>
+              {dedupResult.matches?.length > 0 ? (
+                <ul className="space-y-1 text-[11px] text-theme-secondary">
+                  {dedupResult.matches.slice(0, 3).map((m, idx) => (
+                    <li key={`${m.source_table}-${m.id || idx}`}>
+                      • <strong>{m.title || 'Untitled'}</strong> ({m.classification} — {m.reason})
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-[11px] text-emerald-400">No matching publications found. Safe to import.</p>
+              )}
+            </div>
+          )}
+
           <div className="flex justify-end gap-2.5 pt-3 border-t border-theme-subtle">
             <Button variant="outline" size="sm" onClick={handleClose} disabled={importLoading}>
               Cancel
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              type="button"
+              onClick={handleCheckDuplicates}
+              loading={dedupLoading}
+              disabled={!arxivId.trim()}
+            >
+              Check Duplicates
             </Button>
             <Button
               variant="primary"
