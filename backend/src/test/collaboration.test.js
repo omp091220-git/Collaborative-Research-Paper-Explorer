@@ -28,6 +28,9 @@ test("FR-18 Collaborator Management Test Suite", async (t) => {
       id: PAPER_ID,
       title: "Attention Is All You Need",
       uploader_id: OWNER_ID,
+      visibility: "PRIVATE",
+      owner_name: "Paper Owner",
+      owner_email: "owner@example.com",
     },
   ];
   const users = [
@@ -85,7 +88,10 @@ test("FR-18 Collaborator Management Test Suite", async (t) => {
       }
 
       // Papers table query
-      if (text.includes("FROM papers") && text.includes("WHERE id = $1")) {
+      if (
+        text.includes("FROM papers") &&
+        (text.includes("WHERE id = $1") || text.includes("WHERE p.id = $1"))
+      ) {
         const paper = papers.find((p) => p.id === params[0]);
         return { rows: paper ? [paper] : [] };
       }
@@ -133,10 +139,12 @@ test("FR-18 Collaborator Management Test Suite", async (t) => {
       }
 
       if (text.includes("UPDATE paper_collaborators")) {
-        const [role, paperId, userId] = params;
+        const [role, permission, paperId, userId] =
+          params.length >= 4 ? params : [params[0], params[0], params[1], params[2]];
         const c = collaborators.find((x) => x.paper_id === paperId && x.user_id === userId);
         if (c) {
           c.role = role;
+          c.permission = permission;
           return { rows: [c], rowCount: 1 };
         }
         return { rows: [], rowCount: 0 };

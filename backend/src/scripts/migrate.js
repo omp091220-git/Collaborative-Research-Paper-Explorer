@@ -16,21 +16,22 @@ async function runMigrations() {
     '20261018_roles_and_permissions.sql',
     '20261018_rbac.sql',
     '20261019_annotations.sql',
-    '20261026_genai_usage_tracking.sql',
     '20261024_topic_tags.sql',
     '20261024_paper_metadata.sql',
-    '20261026_paper_tag_assignments.sql',
-    '20261027_notifications_and_stars.sql',
     '20261025_discussions_and_collaborators.sql',
+    '20261025_fr08_ai_summaries.sql',
+    '20261026_genai_usage_tracking.sql',
+    '20261026_paper_tag_assignments.sql',
     '20261026_paper_tags_and_search.sql',
+    '20261027_notifications_and_stars.sql',
     '20261027_citations.sql',
     '20261027_paper_sections_and_recommendations.sql',
     '20261106_paper_assets_and_extraction_jobs.sql',
-    '20261114_tag_suggestions_and_private_tags.sql',
     '20261108_direct_messaging.sql',
     '20261113_external_publications.sql',
     '20261114_group_membership.sql',
     '20261114_messaging_groups.sql',
+    '20261114_tag_suggestions_and_private_tags.sql',
     '20261116_unify_group_participant_roles.sql',
     '20261116_structured_summaries.sql',
     '20261117_legacy_annotation_and_tag_audit.sql',
@@ -82,8 +83,7 @@ async function runMigrations() {
 
       const filePath = path.join(migrationsDir, fileName);
       if (!fs.existsSync(filePath)) {
-        console.warn(`[WARN] Migration file not found: ${filePath}`);
-        continue;
+        throw new Error(`Required migration file not found: ${filePath}`);
       }
 
       console.log(`[APPLYING] ${fileName}...`);

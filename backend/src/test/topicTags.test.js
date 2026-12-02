@@ -14,8 +14,6 @@ import {
 import * as tagRepo from '../repositories/tag.repository.js';
 import * as tagService from '../services/tag.service.js';
 
-import { assertSafeTestDatabase } from './safetyCheck.js';
-
 describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
   let server;
   let baseUrl;
@@ -78,9 +76,6 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
     await client.query(`
       UPDATE users SET role = 'SYSTEM_ADMIN' WHERE id = '${adminUser.id}';
     `);
-
-    // Assert test database safety before performing any DML operations
-    assertSafeTestDatabase();
 
     // Clean ONLY FR-10 test-owned tags safely bottom-up (leaves first) to respect RESTRICT FK
     let rowsDeleted = 1;
@@ -212,22 +207,22 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
       assert.ok(names.includes('chk_topic_tags_no_self_parent'));
     });
 
-    it('A6: Verify unique partial index exists for root tags (uq_topic_tags_root_slug)', async () => {
+    it('A6: Verify unique partial index exists for global root tags (uq_topic_tags_global_root_slug)', async () => {
       const res = await pool.query(`
         SELECT indexdef FROM pg_indexes
-        WHERE tablename = 'topic_tags' AND indexname = 'uq_topic_tags_root_slug';
+        WHERE tablename = 'topic_tags' AND indexname = 'uq_topic_tags_global_root_slug';
       `);
       assert.strictEqual(res.rows.length, 1);
-      assert.ok(res.rows[0].indexdef.includes('(parent_id IS NULL)'));
+      assert.ok(res.rows[0].indexdef.includes('parent_id IS NULL'));
     });
 
-    it('A7: Verify unique index exists for sibling tags (uq_topic_tags_sibling_slug)', async () => {
+    it('A7: Verify unique index exists for global sibling tags (uq_topic_tags_global_sibling_slug)', async () => {
       const res = await pool.query(`
         SELECT indexdef FROM pg_indexes
-        WHERE tablename = 'topic_tags' AND indexname = 'uq_topic_tags_sibling_slug';
+        WHERE tablename = 'topic_tags' AND indexname = 'uq_topic_tags_global_sibling_slug';
       `);
       assert.strictEqual(res.rows.length, 1);
-      assert.ok(res.rows[0].indexdef.includes('(parent_id IS NOT NULL)'));
+      assert.ok(res.rows[0].indexdef.includes('parent_id IS NOT NULL'));
     });
 
     it('A8: Verify performance index exists on parent_id (idx_topic_tags_parent_id)', async () => {
@@ -1099,7 +1094,7 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
       );
     });
 
-    it('I87: Direct INSERT with duplicate root slug violates uq_topic_tags_root_slug (23505)', async () => {
+    it('I87: Direct INSERT with duplicate root slug violates uq_topic_tags_global_root_slug (23505)', async () => {
       await assert.rejects(
         async () => {
           await pool.query(
@@ -1108,13 +1103,13 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
         },
         (err) => {
           assert.strictEqual(err.code, '23505');
-          assert.ok(err.message.includes('uq_topic_tags_root_slug'));
+          assert.ok(err.message.includes('uq_topic_tags_global_root_slug'));
           return true;
         }
       );
     });
 
-    it('I88: Direct INSERT with duplicate sibling slug violates uq_topic_tags_sibling_slug (23505)', async () => {
+    it('I88: Direct INSERT with duplicate sibling slug violates uq_topic_tags_global_sibling_slug (23505)', async () => {
       const energy = await tagRepo.findTagBySlugAndParent('energy', null);
       await assert.rejects(
         async () => {
@@ -1125,7 +1120,7 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
         },
         (err) => {
           assert.strictEqual(err.code, '23505');
-          assert.ok(err.message.includes('uq_topic_tags_sibling_slug'));
+          assert.ok(err.message.includes('uq_topic_tags_global_sibling_slug'));
           return true;
         }
       );

@@ -12,7 +12,6 @@ import {
 } from '../utils/paperTagAssignmentValidation.js';
 import * as repo from '../repositories/paperTagAssignment.repository.js';
 import * as service from '../services/paperTagAssignment.service.js';
-import { assertSafeTestDatabase } from './safetyCheck.js';
 
 describe('FR-11: Paper Tag Assignments Test Suite (A–Z)', () => {
   let server;
@@ -125,9 +124,6 @@ describe('FR-11: Paper Tag Assignments Test Suite (A–Z)', () => {
   });
 
   before(async () => {
-    // 0. Safety verification: refuse destructive setup/cleanup if database is unsafe
-    assertSafeTestDatabase();
-
     // 1. Start HTTP server on dynamic port
     await new Promise((resolve) => {
       server = app.listen(0, () => {

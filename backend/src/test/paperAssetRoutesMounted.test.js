@@ -9,14 +9,14 @@ import jwt from "jsonwebtoken";
 
 import app from "../app.js";
 import pool from "../config/database.js";
+import { UPLOADS_DIR } from "../config/storage.js";
 
 const PAPER_ID = "a1111111-1111-4111-8111-111111111111";
 const OWNER_ID = "a2222222-2222-4222-8222-222222222222";
 const VIEWER_ID = "a3333333-3333-4333-8333-333333333333";
 const ASSET_ID = "a4444444-4444-4444-8444-444444444444";
 const JOB_ID = "a5555555-5555-4555-8555-555555555555";
-const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
-const assetsRoot = path.join(projectRoot, "uploads", "assets");
+const assetsRoot = path.join(UPLOADS_DIR, "assets");
 
 function tokenFor(id, role = "RESEARCHER") {
   return jwt.sign({ id, role }, process.env.JWT_SECRET, { expiresIn: "10m" });
@@ -92,8 +92,19 @@ function installPoolQueryMock(t, {
 } = {}) {
   return t.mock.method(pool, "query", async (query, values = []) => {
     const sql = typeof query === "string" ? query : query.text;
-    if (/FROM papers\s+WHERE id\s*=\s*\$1/i.test(sql)) {
-      return { rows: paperExists ? [{ id: PAPER_ID, uploader_id: ownerId }] : [], rowCount: paperExists ? 1 : 0 };
+    if (/FROM papers(?:\s+p\s+JOIN users u ON u\.id = p\.uploader_id)?\s+WHERE (?:p\.)?id\s*=\s*\$1/i.test(sql)) {
+      return {
+        rows: paperExists
+          ? [{
+              id: PAPER_ID,
+              uploader_id: ownerId,
+              visibility: "PRIVATE",
+              owner_name: "Paper Owner",
+              owner_email: "owner@example.com",
+            }]
+          : [],
+        rowCount: paperExists ? 1 : 0,
+      };
     }
     if (/FROM paper_collaborators/i.test(sql)) {
       return { rows: collaboratorRole ? [{ role: collaboratorRole }] : [], rowCount: collaboratorRole ? 1 : 0 };
@@ -219,7 +230,7 @@ describe("FR-09 mounted paper asset routes", () => {
       const bytes = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3]);
       const filePath = path.join(fixtureDir, filename);
       fs.writeFileSync(filePath, bytes);
-      const relativePath = path.relative(projectRoot, filePath).replace(/\\/g, "/");
+      const relativePath = path.join("uploads", path.relative(UPLOADS_DIR, filePath)).replace(/\\/g, "/");
       let asset = {
         id: ASSET_ID, paper_id: PAPER_ID, job_id: JOB_ID, asset_type: "figure", page_number: 2,
         asset_order: 1, file_path: relativePath, file_size_bytes: bytes.length, mime_type: "image/png",

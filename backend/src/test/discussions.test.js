@@ -31,6 +31,9 @@ test("FR-17 Contextual Discussions and Mentions Test Suite", async (t) => {
       id: PAPER_ID,
       title: "Transformers for Machine Translation",
       uploader_id: OWNER_ID,
+      visibility: "PRIVATE",
+      owner_name: "Paper Owner",
+      owner_email: "owner@example.com",
     },
   ];
 
@@ -105,13 +108,19 @@ test("FR-17 Contextual Discussions and Mentions Test Suite", async (t) => {
       }
 
       // Papers query
-      if (text.includes("FROM papers") && text.includes("WHERE id = $1")) {
+      if (
+        text.includes("FROM papers") &&
+        (text.includes("WHERE id = $1") || text.includes("WHERE p.id = $1"))
+      ) {
         const p = papers.find((x) => x.id === params[0]);
         return { rows: p ? [p] : [] };
       }
 
       // Paper Collaborators query
-      if (text.includes("FROM paper_collaborators WHERE paper_id = $1 AND user_id = $2")) {
+      if (
+        text.includes("FROM paper_collaborators") &&
+        text.includes("WHERE paper_id = $1 AND user_id = $2")
+      ) {
         const c = collaborators.find((x) => x.paper_id === params[0] && x.user_id === params[1]);
         return { rows: c ? [c] : [] };
       }
@@ -239,14 +248,17 @@ test("FR-17 Contextual Discussions and Mentions Test Suite", async (t) => {
 
       // Notifications queries
       if (text.includes("INSERT INTO notifications")) {
+        const isCanonical = params.length >= 8;
         const newNotif = {
           id: `notif-${Date.now()}`,
           user_id: params[0],
-          type: params[1],
-          title: params[2],
-          message: params[3],
-          link: params[4],
-          data: params[5],
+          recipient_id: params[0],
+          actor_id: isCanonical ? params[1] : null,
+          type: isCanonical ? params[2] : params[1],
+          title: isCanonical ? params[3] : params[2],
+          message: isCanonical ? params[4] : params[3],
+          link: isCanonical ? params[9] : params[4],
+          data: isCanonical ? params[8] : params[5],
           is_read: false,
           created_at: new Date().toISOString(),
         };
@@ -316,7 +328,7 @@ test("FR-17 Contextual Discussions and Mentions Test Suite", async (t) => {
         anchor_type: "text_highlight",
       });
     assert.equal(res.status, 403);
-    assert.match(res.body.error, /view-only access/i);
+    assert.match(res.body.error, /do not have permission to annotate or comment/i);
   });
 
   await t.test("5. Commenter CAN create a discussion thread anchored to text highlight (201)", async () => {
@@ -369,7 +381,7 @@ test("FR-17 Contextual Discussions and Mentions Test Suite", async (t) => {
       .set("Authorization", `Bearer ${tokenFor(VIEWER_ID, "viewer@example.com")}`)
       .send({ content: "Unauthorized reply" });
     assert.equal(res.status, 403);
-    assert.match(res.body.error, /view-only access/i);
+    assert.match(res.body.error, /do not have permission to annotate or comment/i);
   });
 
   await t.test("9. Owner can post threaded reply with parent_id (201)", async () => {

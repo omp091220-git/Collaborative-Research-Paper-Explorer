@@ -518,6 +518,10 @@ describe("figureTableRegionDetector — Real Sample PDF Regression Tests", () =>
       return;
     }
     const doc = await pdfjs.getDocument(NARBI_SAMPLE_PATH).promise;
+    if (doc.numPages < 11) {
+      t.skip("Optional multi-page local Narbi PDF (11+ pages) is not present; generated cover and raster cases run above.");
+      return;
+    }
     
     // Page 1: Cover image should produce 0 regions
     const page1 = await doc.getPage(1);

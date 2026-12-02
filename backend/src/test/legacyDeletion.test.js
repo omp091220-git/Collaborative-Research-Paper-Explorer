@@ -529,8 +529,8 @@ test('Paper-Tag Deletion: Cross-paper ID manipulation is rejected with 400', asy
 
 test('Paper-Tag Sync: Unrelated researcher cannot sync tags on another user paper (403)', async () => {
   mockDatabase({ id: RESEARCHER_USER_ID, role: 'RESEARCHER' }, async (sql) => {
-    if (sql.includes('SELECT id, uploader_id FROM papers')) {
-      return { rows: [{ id: PAPER_ID, uploader_id: OTHER_USER_ID }] };
+    if (sql.includes('FROM papers') && sql.includes('WHERE id = $1')) {
+      return { rows: [{ id: PAPER_ID, uploader_id: OTHER_USER_ID, visibility: 'PRIVATE' }] };
     }
     if (sql.includes('FROM paper_collaborators')) {
       return { rows: [] };
@@ -544,5 +544,5 @@ test('Paper-Tag Sync: Unrelated researcher cannot sync tags on another user pape
     .set('Authorization', `Bearer ${tokenFor(RESEARCHER_USER_ID, 'RESEARCHER')}`)
     .send({ tag_ids: [TAG_ID] });
   assert.strictEqual(res.status, 403);
-  assert.strictEqual(res.body.error, 'Forbidden. You do not have permission to modify tags for this paper.');
+  assert.strictEqual(res.body.error, 'You do not have permission to edit or sync tags on this paper.');
 });

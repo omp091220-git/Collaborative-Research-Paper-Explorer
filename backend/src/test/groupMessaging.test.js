@@ -242,12 +242,11 @@ describe('FR-33 & FR-34: Group Membership & Group Messaging Test Suite', () => {
 
       assert.equal(res.status, 201);
       assert.equal(res.body.status, 'success');
+      publicGroupId = res.body.group.id;
       assert.equal(res.body.group.title, 'Quantum Computing Study Group');
       assert.equal(res.body.group.is_private, false);
-      assert.equal(res.body.group.user_role, 'admin');
+      assert.equal(res.body.group.user_role, 'OWNER');
       assert.equal(res.body.group.membership_status, 'joined');
-
-      publicGroupId = res.body.group.id;
     });
 
     it('allows user Alice to create a Private group', async () => {

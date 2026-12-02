@@ -76,6 +76,20 @@ function mockDatabase(role, handler = async () => ({ rows: [] })) {
       return { rows: [] };
     }
 
+    if (
+      text.includes("FROM papers") &&
+      text.includes("WHERE id = $1") &&
+      params?.[0] === PAPER_ID
+    ) {
+      return {
+        rows: [{
+          id: PAPER_ID,
+          uploader_id: TEST_USER_ID,
+          visibility: "PUBLIC",
+        }],
+      };
+    }
+
     return queryHandler(text, params);
   };
 }

@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import { Writable } from "node:stream";
 
 import pool from "../config/database.js";
+import { UPLOADS_DIR } from "../config/storage.js";
 import {
   resolveAssetFilePath,
   getActiveAssets,
@@ -32,13 +33,13 @@ import paperAssetRoutes from "../routes/paperAsset.routes.js";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PROJECT_ROOT = path.resolve(__dirname, "../../..");
-const ASSETS_BASE_DIR = path.resolve(PROJECT_ROOT, "uploads/assets");
+const ASSETS_BASE_DIR = path.resolve(UPLOADS_DIR, "assets");
 let testAssetRoot = null;
 let createdAssetsBase = false;
 let createdUploadsBase = false;
 
 before(() => {
-  const uploadsBaseDir = path.resolve(PROJECT_ROOT, "uploads");
+  const uploadsBaseDir = UPLOADS_DIR;
   if (!fs.existsSync(uploadsBaseDir)) {
     fs.mkdirSync(uploadsBaseDir, { recursive: true });
     createdUploadsBase = true;
@@ -61,7 +62,7 @@ after(() => {
   ) {
     fs.rmdirSync(ASSETS_BASE_DIR);
   }
-  const uploadsBaseDir = path.resolve(PROJECT_ROOT, "uploads");
+  const uploadsBaseDir = UPLOADS_DIR;
   if (
     createdUploadsBase &&
     fs.existsSync(uploadsBaseDir) &&
@@ -127,7 +128,7 @@ describe("FR-09 Stage 1: Asset Path Resolution & Security Boundary", () => {
 
   it("should resolve valid asset path within uploads/assets", () => {
     const relativePath = path
-      .relative(PROJECT_ROOT, validAssetFile)
+      .join("uploads", path.relative(UPLOADS_DIR, validAssetFile))
       .replace(/\\/g, "/");
 
     const resolved = resolveAssetFilePath({ file_path: relativePath });
@@ -135,13 +136,13 @@ describe("FR-09 Stage 1: Asset Path Resolution & Security Boundary", () => {
   });
 
   it("should reject asset path pointing outside uploads/assets (403)", () => {
-    const outsideRoot = fs.mkdtempSync(path.join(PROJECT_ROOT, "uploads", ".fr09-outside-"));
+    const outsideRoot = fs.mkdtempSync(path.join(UPLOADS_DIR, ".fr09-outside-"));
     const outsideFile = path.join(outsideRoot, "test-outside.pdf");
 
     try {
       fs.writeFileSync(outsideFile, "pdf-data");
       const relativePath = path
-        .relative(PROJECT_ROOT, outsideFile)
+        .join("uploads", path.relative(UPLOADS_DIR, outsideFile))
         .replace(/\\/g, "/");
 
       assert.throws(
@@ -479,7 +480,9 @@ describe("FR-09 Stage 1: Controller Orchestration & HTTP Response Layer", () => 
     const validAssetId = "c0000000-0000-4000-8000-000000000001";
     const assetDir = path.join(testAssetRoot, validPaperId, "b0000000-0000-4000-8000-000000000001");
     const diskPath = path.join(assetDir, "figure_1.png");
-    const assetFilePath = path.relative(PROJECT_ROOT, diskPath).replace(/\\/g, "/");
+    const assetFilePath = path
+      .join("uploads", path.relative(UPLOADS_DIR, diskPath))
+      .replace(/\\/g, "/");
 
     // Ensure the asset file exists on disk
     fs.mkdirSync(path.dirname(diskPath), { recursive: true });
@@ -610,6 +613,7 @@ describe("FR-09 Stage 1: Live PostgreSQL Database Integration", () => {
         client.release();
       }
     }
+    await pool.end().catch(() => {});
   });
 
   it("Live DB: Atomic paper and extraction-job insertion and rollback", async (t) => {

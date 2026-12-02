@@ -18,7 +18,7 @@ test('export snapshot includes all tag stores and legacy/structured summaries, e
   let db;
   try {
     await admin.query(`CREATE SCHEMA ${schema}`);
-    db=new pg.Pool({connectionString:url.href,options:`-c search_path=${schema},public`});
+    db=new pg.Pool({connectionString:url.href,options:`-c search_path=${schema}`});
     for(const file of ['schema.sql','20261019_annotations.sql','20261024_topic_tags.sql','20261024_paper_metadata.sql','20261026_paper_tag_assignments.sql','20261026_paper_tags_and_search.sql','20261027_citations.sql','20261027_paper_sections_and_recommendations.sql','20261116_structured_summaries.sql']) {
       await db.query(await fs.readFile(new URL(`../../../database/${file}`,import.meta.url),'utf8'));
     }

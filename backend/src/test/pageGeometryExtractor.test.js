@@ -298,6 +298,10 @@ describe("pageGeometryExtractor — Optional local-paper regressions", () => {
     }
     const raw = new Uint8Array(fs.readFileSync(pdfPath));
     const doc = await pdfjs.getDocument({ data: raw }).promise;
+    if (doc.numPages < 11) {
+      t.skip("Optional multi-page local Narbi PDF (11+ pages) is not present; generated cover regression runs above.");
+      return;
+    }
     const page = await doc.getPage(1);
 
     const geom = await extractPageGeometry(page);
@@ -315,6 +319,10 @@ describe("pageGeometryExtractor — Optional local-paper regressions", () => {
     }
     const raw = new Uint8Array(fs.readFileSync(pdfPath));
     const doc = await pdfjs.getDocument({ data: raw }).promise;
+    if (doc.numPages < 11) {
+      t.skip("Optional multi-page local Narbi PDF (11+ pages) is not present; generated raster regression runs above.");
+      return;
+    }
     const page = await doc.getPage(11);
 
     const geom = await extractPageGeometry(page);
