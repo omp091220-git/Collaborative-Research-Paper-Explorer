@@ -44,7 +44,7 @@ export default function PaperListItem({ paper }) {
           {/* Owner info */}
           <span className="text-xs text-theme-secondary font-medium flex items-center gap-1">
             <User className="w-3 h-3 text-violet-400" />
-            <span>{paper.owner_name || 'Dr. Shyam Ramani'}</span>
+            <span>{paper.owner_name || 'Researcher'}</span>
           </span>
 
           <span className="text-xs text-theme-muted font-medium flex items-center gap-1">

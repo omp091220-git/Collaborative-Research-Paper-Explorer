@@ -1306,7 +1306,7 @@ router.patch(
       }
 
       const existingRes = await pool.query(
-        "SELECT id, title, abstract, authors, uploader_id, visibility FROM papers WHERE id = $1",
+        "SELECT id, title, abstract, authors, doi, publication_year, uploader_id, visibility FROM papers WHERE id = $1",
         [id]
       );
       if (existingRes.rows.length === 0) {
@@ -1316,7 +1316,7 @@ router.patch(
       const existing = existingRes.rows[0];
 
       if (
-        req.user.role !== ROLES.SYSTEM_ADMIN &&
+        normalizeRole(req.user.role) !== ROLES.SYSTEM_ADMIN &&
         existing.uploader_id !== req.user.id
       ) {
         return res.status(403).json({
@@ -1324,19 +1324,22 @@ router.patch(
         });
       }
 
-      const { title, abstract, authors, visibility } = req.body;
+      const { title, abstract, authors, visibility, doi, publication_year } = req.body ?? {};
       const changedFields = [];
       const updates = [];
       const values = [];
 
       if (visibility !== undefined) {
         const targetVis = typeof visibility === "string" ? visibility.trim().toUpperCase() : "";
-        if (targetVis === "PUBLIC" || targetVis === "PRIVATE") {
-          if (targetVis !== existing.visibility) {
-            changedFields.push("visibility");
-            values.push(targetVis);
-            updates.push(`visibility = $${values.length}`);
-          }
+        if (targetVis !== "PUBLIC" && targetVis !== "PRIVATE") {
+          return res.status(400).json({
+            error: 'Visibility must be either "PUBLIC" or "PRIVATE".',
+          });
+        }
+        if (targetVis !== existing.visibility) {
+          changedFields.push("visibility");
+          values.push(targetVis);
+          updates.push(`visibility = $${values.length}`);
         }
       }
 
@@ -1386,6 +1389,33 @@ router.patch(
         }
       }
 
+      if (doi !== undefined) {
+        const trimmedDoi = typeof doi === "string" && doi.trim() ? doi.trim() : null;
+        if (trimmedDoi !== (existing.doi || null)) {
+          changedFields.push("doi");
+          values.push(trimmedDoi);
+          updates.push(`doi = $${values.length}`);
+        }
+      }
+
+      if (publication_year !== undefined) {
+        let parsedYear = null;
+        if (publication_year !== null && publication_year !== "") {
+          parsedYear = Number(publication_year);
+          const maxYear = new Date().getFullYear() + 1;
+          if (!Number.isInteger(parsedYear) || parsedYear < 1400 || parsedYear > maxYear) {
+            return res.status(400).json({
+              error: `Publication year must be an integer between 1400 and ${maxYear}.`,
+            });
+          }
+        }
+        if (parsedYear !== (existing.publication_year ?? null)) {
+          changedFields.push("publication_year");
+          values.push(parsedYear);
+          updates.push(`publication_year = $${values.length}`);
+        }
+      }
+
       // If nothing changed, return early without notification
       if (updates.length === 0) {
         return res.status(200).json({
@@ -1400,7 +1430,7 @@ router.patch(
         UPDATE papers
         SET ${updates.join(", ")}, updated_at = CURRENT_TIMESTAMP
         WHERE id = $${values.length}
-        RETURNING id, title, abstract, authors, arxiv_id, file_size_bytes, mime_type, uploader_id, uploaded_at, updated_at
+        RETURNING id, title, abstract, authors, doi, publication_year, visibility, arxiv_id, file_size_bytes, mime_type, uploader_id, uploaded_at, updated_at
       `;
 
       const result = await pool.query(updateQuery, values);

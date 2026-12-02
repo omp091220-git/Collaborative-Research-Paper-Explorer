@@ -12,7 +12,7 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
-import { getStorageConfig, resolveUploadsDir } from "../config/storage.js";
+import { getStorageConfig, resolveUploadsDir, validateStorageConfig } from "../config/storage.js";
 
 /**
  * Normalizes any file path or key into a standard relative storage key with POSIX forward slashes.
@@ -427,6 +427,32 @@ class ImageKitStorageDriver {
       }
     }
 
+    if (response.status === 404 && options.url && options.fileId && this.client?.files?.get) {
+      try {
+        const meta = await this.client.files.get(options.fileId);
+        if (meta?.url && meta.url !== targetUrl) {
+          targetUrl = meta.url;
+          response = await fetchFn(targetUrl, {
+            signal: AbortSignal.timeout(30_000),
+          });
+          if ((response.status === 401 || response.status === 403) && this.privateKey) {
+            const signedUrl = this._buildUrl(targetUrl, {
+              signed: true,
+              expiresIn: this.signedUrlExpiresSeconds,
+            });
+            if (signedUrl && signedUrl !== targetUrl) {
+              response = await fetchFn(signedUrl, {
+                signal: AbortSignal.timeout(30_000),
+              });
+              targetUrl = signedUrl;
+            }
+          }
+        }
+      } catch {
+        // Fall through to 404 handling below
+      }
+    }
+
     if (response.status === 404) {
       return null;
     }
@@ -792,7 +818,8 @@ class StorageService {
       config.imagekit.urlEndpoint
     ) {
       this.driver = new ImageKitStorageDriver(config.imagekit);
-    } else if (this.provider === "s3" && config.s3.bucket) {
+    } else if (this.provider === "s3") {
+      validateStorageConfig(config);
       this.driver = new S3StorageDriver(config.s3);
     } else {
       this.driver = new LocalStorageDriver(this.uploadsDir);

@@ -504,7 +504,10 @@ describe("Production Storage Architecture Suite", () => {
         }
 
         // Delete paper / audit event
-        if (text.includes("DELETE FROM papers") || text.includes("INSERT INTO paper_audit_log")) {
+        if (text.includes("DELETE FROM papers")) {
+          return { rowCount: 1, rows: [{ id: DELETE_PAPER_ID }] };
+        }
+        if (text.includes("INSERT INTO paper_audit_log")) {
           return { rowCount: 1, rows: [] };
         }
 

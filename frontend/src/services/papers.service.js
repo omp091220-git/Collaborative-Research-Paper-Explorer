@@ -56,6 +56,11 @@ export const papersService = {
     return res.data;
   },
 
+  async updatePaper(paperId, payload) {
+    const res = await api.patch(`/papers/${paperId}`, payload);
+    return res.data;
+  },
+
   async deletePaper(paperId, archive = false) {
     const res = await api.delete(`/papers/${paperId}`, {
       params: archive ? { archive: true } : {},
