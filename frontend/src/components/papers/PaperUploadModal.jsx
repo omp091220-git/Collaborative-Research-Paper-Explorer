@@ -145,7 +145,7 @@ export default function PaperUploadModal({ isOpen, onClose, onPaperUploaded, onS
 
     setImportLoading(true);
     try {
-      const res = await papersService.importFromArxiv(arxivId.trim());
+      const res = await papersService.importArxiv(arxivId.trim());
       success('Paper Imported', `"${res.paper?.title || 'Preprint'}" was fetched from arXiv.`);
       if (handleUploadCallback) handleUploadCallback(res.paper || res);
       handleClose();

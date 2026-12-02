@@ -37,6 +37,10 @@ export const papersService = {
     return res.data;
   },
 
+  async importFromArxiv(arxivId, visibility = 'PUBLIC') {
+    return this.importArxiv(arxivId, visibility);
+  },
+
   async checkDuplicates(payload) {
     const res = await api.post('/papers/check-duplicates', payload);
     return res.data;
