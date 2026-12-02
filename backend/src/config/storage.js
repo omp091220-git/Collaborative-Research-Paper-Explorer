@@ -57,73 +57,22 @@ export function ensureLocalDirectoriesExist() {
 ensureLocalDirectoriesExist();
 
 /**
- * Builds a storage configuration object from the given environment map.
- */
-export function buildStorageConfig(envVars = process.env) {
-  return {
-    provider: (envVars.STORAGE_PROVIDER || "local").trim().toLowerCase(), // 'local' | 's3'
-    uploadsDir: UPLOADS_DIR,
-    maxFileSizeBytes: 31_457_280, // 30 MiB
-    s3: {
-      endpoint: envVars.S3_ENDPOINT ? envVars.S3_ENDPOINT.trim() : null,
-      bucket: (envVars.S3_BUCKET_NAME || envVars.S3_BUCKET || "").trim(),
-      region: (envVars.S3_REGION || "auto").trim(),
-      accessKeyId: (envVars.S3_ACCESS_KEY_ID || "").trim(),
-      secretAccessKey: (envVars.S3_SECRET_ACCESS_KEY || "").trim(),
-      forcePathStyle: envVars.S3_FORCE_PATH_STYLE === "true",
-      signedUrlExpiresSeconds:
-        parseInt(envVars.S3_SIGNED_URL_EXPIRES_SECONDS, 10) || 900, // 15 minutes
-    },
-  };
-}
-
-/**
- * Validates storage configuration.
- * Throws a clear error when STORAGE_PROVIDER is unsupported or when S3/R2
- * is selected without required bucket and credentials (no silent fallback).
- */
-export function validateStorageConfig(config = storageConfig) {
-  if (!config || (config.provider !== "local" && config.provider !== "s3")) {
-    throw new Error(
-      `Unsupported STORAGE_PROVIDER "${config?.provider}". Expected "local" or "s3".`
-    );
-  }
-
-  if (config.provider === "s3") {
-    const missing = [];
-    if (!config.s3?.bucket) missing.push("S3_BUCKET");
-    if (!config.s3?.accessKeyId) missing.push("S3_ACCESS_KEY_ID");
-    if (!config.s3?.secretAccessKey) missing.push("S3_SECRET_ACCESS_KEY");
-
-    if (missing.length > 0) {
-      throw new Error(
-        `Invalid S3/R2 storage configuration: missing required environment variable(s): ${missing.join(", ")}.`
-      );
-    }
-
-    if (config.s3.endpoint) {
-      let parsed;
-      try {
-        parsed = new URL(config.s3.endpoint);
-      } catch {
-        throw new Error(
-          "Invalid S3_ENDPOINT URL. Expected an http(s) URL (e.g. https://<account-id>.r2.cloudflarestorage.com)."
-        );
-      }
-      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-        throw new Error(
-          "Invalid S3_ENDPOINT protocol. Expected http: or https:."
-        );
-      }
-    }
-  }
-
-  return config;
-}
-
-/**
  * Storage configuration object
  */
-export const storageConfig = buildStorageConfig(process.env);
+export const storageConfig = {
+  provider: (process.env.STORAGE_PROVIDER || "local").toLowerCase(), // 'local' | 's3'
+  uploadsDir: UPLOADS_DIR,
+  maxFileSizeBytes: 31_457_280, // 30 MiB
+  s3: {
+    endpoint: process.env.S3_ENDPOINT || null,
+    bucket: process.env.S3_BUCKET_NAME || process.env.S3_BUCKET || "",
+    region: process.env.S3_REGION || "auto",
+    accessKeyId: process.env.S3_ACCESS_KEY_ID || "",
+    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY || "",
+    forcePathStyle: process.env.S3_FORCE_PATH_STYLE === "true",
+    signedUrlExpiresSeconds:
+      parseInt(process.env.S3_SIGNED_URL_EXPIRES_SECONDS, 10) || 900, // 15 minutes
+  },
+};
 
 export default storageConfig;

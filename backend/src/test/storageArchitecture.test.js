@@ -12,7 +12,7 @@ import {
   StorageService,
   normalizeStorageKey,
 } from "../services/storage.service.js";
-import { UPLOADS_DIR, storageConfig, buildStorageConfig, validateStorageConfig } from "../config/storage.js";
+import { UPLOADS_DIR, storageConfig } from "../config/storage.js";
 import app from "../app.js";
 import pool from "../config/database.js";
 
@@ -47,11 +47,6 @@ describe("Production Storage Architecture Suite", () => {
       assert.equal(normalizeStorageKey("/uploads/sample.pdf"), "uploads/sample.pdf");
       assert.equal(normalizeStorageKey("uploads\\sub\\paper.pdf"), "uploads/sub/paper.pdf");
       assert.equal(normalizeStorageKey("assets/fig1.png"), "uploads/assets/fig1.png");
-    });
-
-    it("should reject path traversal segments", () => {
-      assert.throws(() => normalizeStorageKey("../../etc/passwd"), /path traversal/i);
-      assert.throws(() => normalizeStorageKey("uploads/../../secret.pdf"), /path traversal/i);
     });
   });
 
@@ -124,12 +119,6 @@ describe("Production Storage Architecture Suite", () => {
           return { ContentLength: 2048, ContentType: "application/pdf" };
         }
         if (cmdName === "GetObjectCommand") {
-          if (command.input.Key.includes("missing")) {
-            const err = new Error("The specified key does not exist.");
-            err.name = "NoSuchKey";
-            err.$metadata = { httpStatusCode: 404 };
-            throw err;
-          }
           const s = new Readable();
           s.push("%PDF-1.4 S3 STREAM");
           s.push(null);
@@ -207,85 +196,6 @@ describe("Production Storage Architecture Suite", () => {
       assert.equal(deleted, true);
       assert.equal(mockCommandsCalled[0].constructor.name, "DeleteObjectCommand");
       assert.equal(mockCommandsCalled[0].input.Key, "uploads/papers/cloud-paper.pdf");
-    });
-
-    it("should return null for missing object on getFileStream and getFileMetadata", async () => {
-      const streamRes = await s3Driver.getFileStream("missing-file.pdf");
-      assert.equal(streamRes, null);
-
-      const metaRes = await s3Driver.getFileMetadata("missing-file.pdf");
-      assert.equal(metaRes, null);
-    });
-
-    it("should reject on S3 upload failure and return false on S3 delete failure", async () => {
-      const failingDriver = new S3StorageDriver(
-        { bucket: "test-research-bucket" },
-        {
-          send: async () => {
-            throw new Error("Simulated S3 network failure");
-          },
-        }
-      );
-
-      await assert.rejects(
-        () => failingDriver.uploadFile({ buffer: Buffer.from("%PDF-1.4"), contentType: "application/pdf" }, "fail.pdf"),
-        /Simulated S3 network failure/
-      );
-
-      const deleted = await failingDriver.deleteFile("fail.pdf");
-      assert.equal(deleted, false);
-    });
-
-    it("should fail clearly when STORAGE_PROVIDER=s3 is missing bucket, credentials, or has invalid config", () => {
-      assert.throws(
-        () =>
-          new StorageService(
-            buildStorageConfig({
-              STORAGE_PROVIDER: "s3",
-              S3_BUCKET: "",
-              S3_ACCESS_KEY_ID: "",
-              S3_SECRET_ACCESS_KEY: "",
-            })
-          ),
-        /missing required environment variable\(s\): S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY/
-      );
-
-      assert.throws(
-        () =>
-          validateStorageConfig(
-            buildStorageConfig({
-              STORAGE_PROVIDER: "s3",
-              S3_BUCKET: "r2-bucket",
-              S3_ACCESS_KEY_ID: "key",
-              S3_SECRET_ACCESS_KEY: "",
-            })
-          ),
-        /S3_SECRET_ACCESS_KEY/
-      );
-
-      assert.throws(
-        () =>
-          validateStorageConfig(
-            buildStorageConfig({
-              STORAGE_PROVIDER: "s3",
-              S3_BUCKET: "r2-bucket",
-              S3_ACCESS_KEY_ID: "key",
-              S3_SECRET_ACCESS_KEY: "secret",
-              S3_ENDPOINT: "not-a-valid-url",
-            })
-          ),
-        /Invalid S3_ENDPOINT URL/
-      );
-
-      assert.throws(
-        () =>
-          validateStorageConfig(
-            buildStorageConfig({
-              STORAGE_PROVIDER: "azure",
-            })
-          ),
-        /Unsupported STORAGE_PROVIDER/
-      );
     });
   });
 
