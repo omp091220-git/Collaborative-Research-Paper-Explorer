@@ -11,7 +11,7 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
-import { storageConfig, resolveUploadsDir } from "../config/storage.js";
+import { storageConfig, resolveUploadsDir, validateStorageConfig } from "../config/storage.js";
 
 /**
  * Normalizes any file path or key into a standard relative storage key with POSIX forward slashes.
@@ -23,6 +23,10 @@ export function normalizeStorageKey(inputPath) {
 
   const uploadsDir = resolveUploadsDir();
   let normalized = inputPath.replace(/\\/g, "/");
+
+  if (normalized.split("/").includes("..")) {
+    throw new Error("Invalid storage key: path traversal is not allowed.");
+  }
 
   // If absolute path within uploadsDir, make relative
   const normUploadsDir = uploadsDir.replace(/\\/g, "/");
@@ -59,7 +63,12 @@ class LocalStorageDriver {
     const normKey = normalizeStorageKey(key);
     // Remove "uploads/" prefix to resolve within uploadsDir
     const subPath = normKey.replace(/^uploads\/?/, "");
-    return path.resolve(this.uploadsDir, subPath);
+    const baseDir = path.resolve(this.uploadsDir);
+    const resolved = path.resolve(baseDir, subPath);
+    if (resolved !== baseDir && !resolved.startsWith(baseDir + path.sep)) {
+      throw new Error("Invalid storage key: path escapes uploads directory.");
+    }
+    return resolved;
   }
 
   async uploadFile(options, explicitKey = null) {
@@ -391,16 +400,17 @@ class S3StorageDriver {
  * Storage Service Factory & Facade
  */
 class StorageService {
-  constructor() {
-    this.init();
+  constructor(customConfig = null) {
+    this.init(customConfig || storageConfig);
   }
 
-  init() {
-    this.provider = storageConfig.provider;
-    this.uploadsDir = resolveUploadsDir();
+  init(config = storageConfig) {
+    validateStorageConfig(config);
+    this.provider = config.provider;
+    this.uploadsDir = config.uploadsDir || resolveUploadsDir();
 
-    if (this.provider === "s3" && storageConfig.s3.bucket) {
-      this.driver = new S3StorageDriver(storageConfig.s3);
+    if (this.provider === "s3") {
+      this.driver = new S3StorageDriver(config.s3);
     } else {
       this.driver = new LocalStorageDriver(this.uploadsDir);
       this.provider = "local";
