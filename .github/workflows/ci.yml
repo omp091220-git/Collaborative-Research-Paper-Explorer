@@ -9,10 +9,14 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
   frontend:
     name: Frontend Lint & Build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: frontend
@@ -38,8 +42,30 @@ jobs:
         run: npm run build
 
   backend:
-    name: Backend Syntax & Unit Tests
+    name: Backend Syntax, Migrations & Full Test Suite
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci_test
+          POSTGRES_PASSWORD: ci_test_password
+          POSTGRES_DB: research_explorer_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U ci_test -d research_explorer_test"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+    env:
+      NODE_ENV: test
+      JWT_SECRET: ci-test-jwt-secret-must-be-at-least-32-characters
+      DATABASE_URL: postgresql://ci_unused:ci_unused@localhost:5432/ci_unused_placeholder
+      TEST_DATABASE_URL: postgresql://ci_test:ci_test_password@localhost:5432/research_explorer_test
+      TEST_DATABASE_ALLOWED_TARGETS: '[{"host":"localhost","port":5432,"database":"research_explorer_test"}]'
+      STORAGE_PROVIDER: local
     defaults:
       run:
         working-directory: backend
@@ -74,24 +100,50 @@ jobs:
           node --check api/index.js
           node --check src/routes/paper.routes.js
           node --check src/routes/auth.routes.js
+          node --check src/scripts/migrate.js
           node --check src/scripts/migrateStorage.js
 
-      # NOTE: Full `npm test` (via src/test/setup.js) enforces TEST_DATABASE_URL
-      # against an isolated PostgreSQL instance and is intentionally omitted here
-      # when no isolated test database is provisioned.
-      - name: Run backend unit tests (DB-independent & mocked)
-        env:
-          NODE_ENV: test
-          JWT_SECRET: ci-test-jwt-secret-must-be-at-least-32-characters
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ci_unused
+      - name: Wait for PostgreSQL service
         run: |
-          node --test \
-            src/test/storageArchitecture.test.js \
-            src/test/authMiddleware.test.js \
-            src/test/googleOAuth.test.js \
-            src/test/sso.test.js \
-            src/test/authorize.test.js \
-            src/test/rateLimiter.test.js \
-            src/test/validation.test.js \
-            src/test/gmailEmailService.test.js \
-            src/test/testDatabaseSafety.test.js
+          for i in $(seq 1 30); do
+            if pg_isready -h localhost -p 5432 -U ci_test -d research_explorer_test; then
+              echo "PostgreSQL test database is ready."
+              exit 0
+            fi
+            echo "Waiting for PostgreSQL ($i/30)..."
+            sleep 2
+          done
+          echo "PostgreSQL test database did not become ready in time."
+          exit 1
+
+      - name: Run database migrations on isolated test database
+        run: node --import ./src/test/setup.js src/scripts/migrate.js
+
+      - name: Verify applied migrations and core schema
+        run: |
+          node --import ./src/test/setup.js --input-type=module <<'EOF'
+          import pool from './src/config/database.js';
+          try {
+            const migrations = await pool.query('SELECT COUNT(*)::int AS count FROM schema_migrations');
+            if (migrations.rows[0].count < 33) {
+              throw new Error('Expected at least 33 applied migrations, found ' + migrations.rows[0].count);
+            }
+            const tables = await pool.query(
+              `SELECT tablename
+               FROM pg_tables
+               WHERE schemaname = 'public'
+                 AND tablename = ANY($1::text[])`,
+              [['users', 'papers', 'annotations', 'topic_tags', 'paper_assets', 'posts']]
+            );
+            if (tables.rows.length !== 6) {
+              throw new Error('Missing expected core tables. Found: ' + tables.rows.map((r) => r.tablename).join(', '));
+            }
+            console.log('Verified', migrations.rows[0].count, 'applied migrations and core schema tables.');
+          } finally {
+            await pool.end();
+          }
+          EOF
+
+      # Runs all backend tests under src/test/*.test.js (including gmailEmailService.test.js)
+      - name: Run full backend test suite
+        run: npm test
