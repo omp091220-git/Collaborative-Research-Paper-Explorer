@@ -46,13 +46,13 @@ const AuthInput = forwardRef(function AuthInput(
         </div>
       )}
 
-      <div className="relative">
+      <div className="relative flex items-center">
         {IconLeft && (
           <div
-            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-theme-muted pointer-events-none flex items-center justify-center transition-colors duration-150"
+            className="pointer-events-none absolute inset-y-0 left-0 z-10 flex w-11 items-center justify-center text-theme-muted transition-colors duration-150"
             aria-hidden="true"
           >
-            <IconLeft className="w-4 h-4" />
+            <IconLeft className="w-4 h-4 shrink-0" />
           </div>
         )}
 
@@ -71,11 +71,11 @@ const AuthInput = forwardRef(function AuthInput(
           aria-invalid={hasError}
           aria-describedby={hasError ? `${inputId}-error` : helperText ? `${inputId}-helper` : undefined}
           className={`
-            w-full rounded-xl bg-theme-secondary text-theme-main placeholder:text-theme-muted text-sm
-            border transition-all duration-150 py-2.5 outline-none
+            h-11 w-full min-w-0 appearance-none rounded-xl bg-theme-secondary text-theme-main placeholder:text-theme-muted text-sm leading-5
+            border transition-all duration-150 py-2.5 outline-none focus-visible:outline-none
             disabled:opacity-50 disabled:cursor-not-allowed
-            ${IconLeft ? 'pl-10' : 'pl-3.5'}
-            ${actionRight ? 'pr-11' : 'pr-3.5'}
+            ${IconLeft ? 'pl-11' : 'pl-3.5'}
+            ${actionRight ? 'pr-12' : 'pr-3.5'}
             ${
               hasError
                 ? 'border-rose-500/80 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20'
@@ -87,7 +87,7 @@ const AuthInput = forwardRef(function AuthInput(
         />
 
         {actionRight && (
-          <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center">
+          <div className="absolute inset-y-0 right-1.5 z-10 flex min-w-8 items-center justify-center">
             {actionRight}
           </div>
         )}

@@ -225,7 +225,7 @@ export const resendVerificationEmail = async (payload = {}) => {
     expiresAt,
   });
 
-  // Token stored — attempt delivery. Non-fatal if SMTP fails.
+  // Token stored — attempt delivery. Non-fatal if email delivery fails.
   try {
     await sendEmailVerificationEmail({
       to: user.email,
