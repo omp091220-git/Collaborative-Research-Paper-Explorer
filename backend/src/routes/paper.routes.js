@@ -20,6 +20,7 @@
 import express from "express";
 import path from "node:path";
 import fs from "node:fs";
+import os from "node:os";
 import { fileURLToPath } from "node:url";
 import multer from "multer";
 
@@ -72,15 +73,9 @@ const UPLOAD_ROLES = [ROLES.SYSTEM_ADMIN, ROLES.RESEARCHER];
 // UPLOADS_DIR is canonically managed by config/storage.js and supports Docker named volumes.
 
 // ─── Multer configuration ─────────────────────────────────────────────────────
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, UPLOADS_DIR),
-  filename: (_req, file, cb) => {
-    // Sanitise: strip path traversal, use only a generated basename.
-    const ext = path.extname(file.originalname).toLowerCase();
-    const safeName = `${Date.now()}-${Math.random().toString(36).slice(2)}${ext}`;
-    cb(null, safeName);
-  },
-});
+// Use memoryStorage so uploads work statelessly in Vercel serverless functions
+// and stream directly to ImageKit / S3 without touching local disk.
+const storage = multer.memoryStorage();
 
 const fileFilter = (_req, file, cb) => {
   // Reject by client-reported MIME type (secondary check — magic bytes are authoritative).
@@ -849,7 +844,7 @@ router.delete(
       }
 
       const paperRes = await pool.query(
-        "SELECT id, title, uploader_id, file_path, is_archived FROM papers WHERE id = $1",
+        "SELECT id, title, uploader_id, file_path, imagekit_file_id, imagekit_url, storage_provider, is_archived FROM papers WHERE id = $1",
         [id]
       );
       if (paperRes.rows.length === 0) {
@@ -904,8 +899,11 @@ router.delete(
 
       // 3. Post-commit Storage Cleanup: Delete the PDF file and extracted assets
       try {
-        if (paper.file_path) {
-          await storageService.deleteFile(paper.file_path);
+        if (paper.file_path || paper.imagekit_file_id) {
+          await storageService.deleteFile(paper.file_path, {
+            fileId: paper.imagekit_file_id || null,
+            url: paper.imagekit_url || null,
+          });
         }
         if (assetPaths.length > 0) {
           await storageService.deleteFiles(assetPaths);
@@ -954,7 +952,7 @@ router.get(
       }
 
       const result = await pool.query(
-        "SELECT id, title, abstract, authors, publication_year, arxiv_id, file_path, mime_type FROM papers WHERE id = $1",
+        "SELECT id, title, abstract, authors, publication_year, arxiv_id, file_path, imagekit_file_id, imagekit_url, storage_provider, mime_type FROM papers WHERE id = $1",
         [id]
       );
 
@@ -971,9 +969,18 @@ router.get(
           ? `uploads/arxiv-${paper.arxiv_id}.pdf`
           : `uploads/paper-${paper.id}.pdf`);
 
+      const driverOpts = {
+        url: paper.imagekit_url || null,
+        fileId: paper.imagekit_file_id || null,
+      };
+
       // If client explicitly requested a signed presigned URL
       if (req.query.signed === "true") {
-        const signedUrl = await storageService.getSignedDownloadUrl(targetKey);
+        const signedUrl = await storageService.getSignedDownloadUrl(
+          targetKey,
+          undefined,
+          driverOpts
+        );
         if (signedUrl) {
           return res.json({
             url: signedUrl,
@@ -989,12 +996,16 @@ router.get(
         });
       }
 
-      // Check if file is available in current storage driver
-      let fileStreamResult = await storageService.getFileStream(targetKey);
+      // Check if file is available in current storage driver (or via stored ImageKit URL)
+      let fileStreamResult = await storageService.getFileStream(targetKey, driverOpts);
 
       // If missing from current storage, handle arXiv download or academic fallback synthesis
       if (!fileStreamResult) {
-        const absolutePath = storageService.getLocalAbsolutePath(targetKey);
+        const activeProvider = storageService.getProvider();
+        const absolutePath =
+          activeProvider === "local"
+            ? storageService.getLocalAbsolutePath(targetKey)
+            : path.join(os.tmpdir(), `crpe-fallback-${paper.id}.pdf`);
         const targetDir = path.dirname(absolutePath);
         if (!fs.existsSync(targetDir)) {
           fs.mkdirSync(targetDir, { recursive: true });
@@ -1042,28 +1053,47 @@ router.get(
           }
         }
 
-        // If file exists locally and we are on S3 provider, upload and sync to cloud storage
-        if (
-          storageService.getProvider() === "s3" &&
-          fs.existsSync(absolutePath)
-        ) {
+        // If file exists locally and we are on cloud provider (ImageKit or S3), upload and sync
+        if (activeProvider !== "local" && fs.existsSync(absolutePath)) {
           try {
-            await storageService.uploadFile(
+            const cloudUpload = await storageService.uploadFile(
               {
                 localFilePath: absolutePath,
                 contentType: paper.mime_type || "application/pdf",
               },
               targetKey
             );
+            if (cloudUpload?.fileId && cloudUpload?.url) {
+              await paperRepo
+                .updatePaperStorageMetadata(paper.id, {
+                  filePath: cloudUpload.key || targetKey,
+                  imagekitFileId: cloudUpload.fileId,
+                  imagekitUrl: cloudUpload.url,
+                  storageProvider: cloudUpload.provider || activeProvider,
+                })
+                .catch(() => {});
+              fileStreamResult = await storageService.getFileStream(
+                cloudUpload.key || targetKey,
+                { url: cloudUpload.url, fileId: cloudUpload.fileId }
+              );
+            }
           } catch (uploadErr) {
             console.warn(
-              "[PDF Stream] Could not cache synthesized PDF to S3:",
+              `[PDF Stream] Could not cache synthesized PDF to ${activeProvider}:`,
               uploadErr.message
             );
+          } finally {
+            try {
+              if (fs.existsSync(absolutePath)) fs.unlinkSync(absolutePath);
+            } catch {
+              // ignore cleanup errors
+            }
           }
         }
 
-        fileStreamResult = await storageService.getFileStream(targetKey);
+        if (!fileStreamResult) {
+          fileStreamResult = await storageService.getFileStream(targetKey, driverOpts);
+        }
       }
 
       if (!fileStreamResult) {
@@ -1092,19 +1122,19 @@ router.get(
         fileStreamResult.provider === "local" &&
         fileStreamResult.absolutePath
       ) {
-        return res.sendFile(fileStreamResult.absolutePath, (err) => {
-          if (err && !res.headersSent) {
-            return next(err);
+        return res.sendFile(
+          fileStreamResult.absolutePath,
+          { dotfiles: "allow" },
+          (err) => {
+            if (err && !res.headersSent) {
+              return next(err);
+            }
           }
-        });
+        );
       }
 
-      // Cloud storage stream pipe
+      // Cloud storage stream pipe (ImageKit / S3)
       return fileStreamResult.stream.pipe(res);
-
-      return res.status(404).json({
-        error: "PDF file is not available for this research paper.",
-      });
     } catch (error) {
       return next(error);
     }

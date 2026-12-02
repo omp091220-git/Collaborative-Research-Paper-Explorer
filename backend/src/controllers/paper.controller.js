@@ -17,10 +17,10 @@
  */
 
 import path from "node:path";
+import os from "node:os";
 import { fileURLToPath } from "node:url";
 
 import pool from "../config/database.js";
-import { UPLOADS_DIR } from "../config/storage.js";
 import { storageService } from "../services/storage.service.js";
 import { checkPublicationDuplicates } from "../services/publicationDeduplication.service.js";
 
@@ -95,6 +95,7 @@ export const getPaperById = async (req, res, next) => {
  */
 export const uploadPaper = async (req, res, next) => {
   const uploadedFilePath = req.file?.path;
+  const uploadedBuffer = req.file?.buffer;
 
   try {
     if (!req.file) {
@@ -104,7 +105,7 @@ export const uploadPaper = async (req, res, next) => {
     }
 
     // Validate PDF magic bytes (never trust the client-supplied MIME type).
-    const valid = await isValidPdf(uploadedFilePath);
+    const valid = await isValidPdf(uploadedBuffer || uploadedFilePath);
     if (!valid) {
       safeUnlink(uploadedFilePath);
       return res
@@ -121,28 +122,45 @@ export const uploadPaper = async (req, res, next) => {
 
     const { title, abstract, authors, doi, publicationYear } = validation.data;
 
-    // Determine canonical relative storage key
-    let relativeFilePath = storageService.getCanonicalKey(uploadedFilePath);
+    const generatedFileName =
+      req.file.filename ||
+      `${Date.now()}-${Math.random().toString(36).slice(2)}.pdf`;
+    const canonicalKey = storageService.getCanonicalKey(
+      uploadedFilePath || generatedFileName
+    );
+    const activeProvider = storageService.getStorageProvider();
+
+    let storedFilePath = canonicalKey;
+    let imagekitFileId = null;
+    let imagekitUrl = null;
     let uploadedToCloud = false;
 
-    // If cloud storage is configured, upload to S3 and unlink local temp file
-    if (storageService.getStorageProvider() === "s3") {
+    if (activeProvider !== "local" || uploadedBuffer) {
       try {
-        const cloudUpload = await storageService.uploadFile({
-          localFilePath: uploadedFilePath,
-          destinationKey: relativeFilePath,
-          contentType: "application/pdf",
-          metadata: {
-            title: title.slice(0, 100),
-            uploaderId: req.user.id,
+        const uploadResult = await storageService.uploadFile(
+          {
+            buffer: uploadedBuffer,
+            localFilePath: uploadedFilePath,
+            destinationKey: canonicalKey,
+            contentType: "application/pdf",
+            tags: ["research-paper"],
+            metadata: {
+              title: title.slice(0, 100),
+              uploaderId: req.user.id,
+            },
           },
-        });
-        relativeFilePath = cloudUpload.key;
-        uploadedToCloud = true;
+          canonicalKey
+        );
+        storedFilePath = uploadResult.key || canonicalKey;
+        imagekitFileId = uploadResult.fileId || null;
+        imagekitUrl = uploadResult.url || null;
+        uploadedToCloud = activeProvider !== "local";
         safeUnlink(uploadedFilePath);
       } catch (uploadErr) {
         safeUnlink(uploadedFilePath);
-        return next(new Error(`Failed to upload paper to cloud storage: ${uploadErr.message}`));
+        return next(
+          new Error(`Failed to upload paper to cloud storage: ${uploadErr.message}`)
+        );
       }
     }
 
@@ -150,11 +168,12 @@ export const uploadPaper = async (req, res, next) => {
     try {
       client = await pool.connect();
     } catch (connError) {
-      if (uploadedToCloud) {
-        await storageService.deleteFile(relativeFilePath).catch(() => {});
-      } else {
-        safeUnlink(uploadedFilePath);
+      if (uploadedToCloud || activeProvider === "local") {
+        await storageService
+          .deleteFile(storedFilePath, { fileId: imagekitFileId })
+          .catch(() => {});
       }
+      safeUnlink(uploadedFilePath);
       return next(connError);
     }
 
@@ -174,11 +193,14 @@ export const uploadPaper = async (req, res, next) => {
           doi,
           publicationYear,
           arxivId: null,
-          filePath: relativeFilePath,
+          filePath: storedFilePath,
           fileSizeBytes: req.file.size,
           mimeType: "application/pdf",
           uploaderId: req.user.id,
           visibility,
+          imagekitFileId,
+          imagekitUrl,
+          storageProvider: activeProvider,
         },
       });
       await client.query("COMMIT");
@@ -194,11 +216,12 @@ export const uploadPaper = async (req, res, next) => {
       });
     } catch (dbError) {
       await client.query("ROLLBACK").catch(() => {});
-      if (uploadedToCloud) {
-        await storageService.deleteFile(relativeFilePath).catch(() => {});
-      } else {
-        safeUnlink(uploadedFilePath);
+      if (uploadedToCloud || activeProvider === "local") {
+        await storageService
+          .deleteFile(storedFilePath, { fileId: imagekitFileId })
+          .catch(() => {});
       }
+      safeUnlink(uploadedFilePath);
       // Unique constraint violation (file_path or doi)
       if (dbError.code === "23505") {
         return res
@@ -277,9 +300,13 @@ export const importPaper = async (req, res, next) => {
       });
     }
 
-    // Download the PDF.
+    // Download the PDF into temp storage (OS tmpdir works on Vercel serverless too).
     const safeName = `arxiv-${arxivId.replace(/[^a-z0-9.\-]/gi, "_")}-${Date.now()}.pdf`;
-    destPath = path.join(UPLOADS_DIR, safeName);
+    const activeProvider = storageService.getStorageProvider();
+    destPath =
+      activeProvider === "local"
+        ? path.join(storageService.getUploadsDir(), safeName)
+        : path.join(os.tmpdir(), safeName);
     let fileSize;
 
     try {
@@ -301,26 +328,38 @@ export const importPaper = async (req, res, next) => {
         .json({ error: "The downloaded file is not a valid PDF." });
     }
 
-    let relativeFilePath = storageService.getCanonicalKey(destPath);
+    let relativeFilePath = storageService.getCanonicalKey(safeName);
+    let imagekitFileId = null;
+    let imagekitUrl = null;
     let uploadedToCloud = false;
 
-    if (storageService.getStorageProvider() === "s3") {
+    if (activeProvider !== "local") {
       try {
-        const cloudUpload = await storageService.uploadFile({
-          localFilePath: destPath,
-          destinationKey: relativeFilePath,
-          contentType: "application/pdf",
-          metadata: {
-            title: metadata.title.slice(0, 100),
-            arxivId,
+        const cloudUpload = await storageService.uploadFile(
+          {
+            localFilePath: destPath,
+            destinationKey: relativeFilePath,
+            contentType: "application/pdf",
+            tags: ["arxiv-import", "research-paper"],
+            metadata: {
+              title: metadata.title.slice(0, 100),
+              arxivId,
+            },
           },
-        });
-        relativeFilePath = cloudUpload.key;
+          relativeFilePath
+        );
+        relativeFilePath = cloudUpload.key || relativeFilePath;
+        imagekitFileId = cloudUpload.fileId || null;
+        imagekitUrl = cloudUpload.url || null;
         uploadedToCloud = true;
         safeUnlink(destPath);
       } catch (uploadErr) {
         safeUnlink(destPath);
-        return next(new Error(`Failed to upload arXiv paper to cloud storage: ${uploadErr.message}`));
+        return next(
+          new Error(
+            `Failed to upload arXiv paper to cloud storage: ${uploadErr.message}`
+          )
+        );
       }
     }
 
@@ -329,7 +368,9 @@ export const importPaper = async (req, res, next) => {
       client = await pool.connect();
     } catch (connError) {
       if (uploadedToCloud) {
-        await storageService.deleteFile(relativeFilePath).catch(() => {});
+        await storageService
+          .deleteFile(relativeFilePath, { fileId: imagekitFileId })
+          .catch(() => {});
       } else {
         safeUnlink(destPath);
       }
@@ -357,6 +398,9 @@ export const importPaper = async (req, res, next) => {
           mimeType: "application/pdf",
           uploaderId: req.user.id,
           visibility,
+          imagekitFileId,
+          imagekitUrl,
+          storageProvider: activeProvider,
         },
       });
       await client.query("COMMIT");
@@ -373,7 +417,9 @@ export const importPaper = async (req, res, next) => {
     } catch (dbError) {
       await client.query("ROLLBACK").catch(() => {});
       if (uploadedToCloud) {
-        await storageService.deleteFile(relativeFilePath).catch(() => {});
+        await storageService
+          .deleteFile(relativeFilePath, { fileId: imagekitFileId })
+          .catch(() => {});
       } else {
         safeUnlink(destPath);
       }

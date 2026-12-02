@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Readable } from "node:stream";
+import ImageKit, { toFile } from "@imagekit/nodejs";
 import {
   S3Client,
   PutObjectCommand,
@@ -11,7 +12,7 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
-import { storageConfig, resolveUploadsDir } from "../config/storage.js";
+import { getStorageConfig, resolveUploadsDir } from "../config/storage.js";
 
 /**
  * Normalizes any file path or key into a standard relative storage key with POSIX forward slashes.
@@ -48,11 +49,42 @@ export function normalizeStorageKey(inputPath) {
 }
 
 /**
+ * Reads upload payload options into a Buffer and byte length.
+ */
+async function readUploadBuffer(options) {
+  const { localFilePath, buffer, stream } = options || {};
+  if (Buffer.isBuffer(buffer)) {
+    return { bodyBuffer: buffer, size: buffer.length };
+  }
+  if (buffer instanceof Uint8Array) {
+    const buf = Buffer.from(buffer);
+    return { bodyBuffer: buf, size: buf.length };
+  }
+  if (localFilePath) {
+    const bodyBuffer = fs.readFileSync(localFilePath);
+    return { bodyBuffer, size: bodyBuffer.length };
+  }
+  if (stream) {
+    const chunks = [];
+    for await (const chunk of stream) {
+      chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
+    }
+    const bodyBuffer = Buffer.concat(chunks);
+    return { bodyBuffer, size: bodyBuffer.length };
+  }
+  throw new Error("uploadFile requires buffer, localFilePath, or stream.");
+}
+
+/**
  * Local Filesystem Driver
  */
 class LocalStorageDriver {
   constructor(uploadsDir) {
     this.uploadsDir = uploadsDir;
+  }
+
+  getProviderName() {
+    return "local";
   }
 
   getAbsoluteDiskPath(key) {
@@ -174,6 +206,358 @@ class LocalStorageDriver {
 }
 
 /**
+ * ImageKit Cloud Storage Driver (using official @imagekit/nodejs SDK)
+ */
+class ImageKitStorageDriver {
+  constructor(ikConfig = {}, mockClient = null, fetchImpl = null) {
+    this.publicKey = (ikConfig.publicKey || "").trim();
+    this.privateKey = (ikConfig.privateKey || "").trim();
+    this.urlEndpoint = (ikConfig.urlEndpoint || "").trim().replace(/\/+$/, "");
+
+    const rawFolder = (ikConfig.folder || "/papers").trim();
+    this.folder = rawFolder.startsWith("/") ? rawFolder : `/${rawFolder}`;
+    this.folder = this.folder.replace(/\/+$/, "") || "/papers";
+
+    this.isPrivateFile = Boolean(ikConfig.isPrivateFile);
+    this.signedUrlExpiresSeconds = ikConfig.signedUrlExpiresSeconds || 900;
+    this.fetchImpl = fetchImpl || globalThis.fetch;
+
+    if (mockClient) {
+      this.client = mockClient;
+    } else {
+      if (!this.privateKey || !this.urlEndpoint || !this.publicKey) {
+        throw new Error(
+          "IMAGEKIT_PUBLIC_KEY, IMAGEKIT_PRIVATE_KEY, and IMAGEKIT_URL_ENDPOINT are required for ImageKit storage."
+        );
+      }
+      this.client = new ImageKit({
+        privateKey: this.privateKey,
+      });
+    }
+  }
+
+  getProviderName() {
+    return "imagekit";
+  }
+
+  _normalizeImageKitFilePath(keyOrPath, defaultFolder = this.folder) {
+    if (!keyOrPath || typeof keyOrPath !== "string") return "";
+    let clean = keyOrPath.replace(/\\/g, "/").trim();
+    if (/^https?:\/\//i.test(clean)) {
+      return clean;
+    }
+    if (clean.startsWith(this.urlEndpoint) && this.urlEndpoint) {
+      clean = clean.slice(this.urlEndpoint.length);
+    }
+    clean = clean.replace(/^(\.\/|\/)/, "");
+    if (clean.startsWith("uploads/")) {
+      clean = clean.slice("uploads/".length);
+    }
+    if (clean.startsWith(`${defaultFolder.replace(/^\//, "")}/`)) {
+      return `/${clean}`;
+    }
+    return `${defaultFolder}/${clean}`;
+  }
+
+  _buildUrl(keyOrUrl, { signed = false, expiresIn } = {}) {
+    if (!keyOrUrl || typeof keyOrUrl !== "string") return null;
+
+    if (/^https?:\/\//i.test(keyOrUrl) && !signed) {
+      return keyOrUrl;
+    }
+
+    let src = keyOrUrl;
+    if (/^https?:\/\//i.test(src) && this.urlEndpoint && src.startsWith(this.urlEndpoint)) {
+      src = src.slice(this.urlEndpoint.length) || "/";
+    } else if (!/^https?:\/\//i.test(src)) {
+      src = this._normalizeImageKitFilePath(src);
+    }
+
+    if (this.client?.helper?.buildSrc) {
+      return this.client.helper.buildSrc({
+        urlEndpoint: this.urlEndpoint,
+        src,
+        signed: Boolean(signed),
+        ...(signed && expiresIn ? { expiresIn } : {}),
+      });
+    }
+
+    if (/^https?:\/\//i.test(src)) return src;
+    return `${this.urlEndpoint}${src.startsWith("/") ? src : `/${src}`}`;
+  }
+
+  async _findAssetByKey(key) {
+    if (!this.client?.assets?.list || !key) return null;
+    const ikPath = this._normalizeImageKitFilePath(key);
+    const fileName = path.posix.basename(ikPath);
+    const dir = path.posix.dirname(ikPath);
+    if (!fileName) return null;
+
+    try {
+      const results = await this.client.assets.list({
+        path: dir === "." ? this.folder : dir,
+        searchQuery: `name = "${fileName.replace(/"/g, '\\"')}"`,
+        type: "file",
+        limit: 10,
+      });
+      if (!Array.isArray(results) || results.length === 0) return null;
+      return (
+        results.find((item) => item.filePath === ikPath) ||
+        results.find((item) => item.name === fileName) ||
+        null
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  async uploadFile(options, explicitKey = null) {
+    const rawKey =
+      explicitKey ||
+      options.destinationKey ||
+      options.key ||
+      options.filename ||
+      options.originalname ||
+      `paper-${Date.now()}.pdf`;
+
+    const normKey = normalizeStorageKey(rawKey);
+    const fileName = path.posix.basename(normKey) || `paper-${Date.now()}.pdf`;
+    const contentType = options.contentType || "application/pdf";
+    const { bodyBuffer, size } = await readUploadBuffer(options);
+
+    const fileParam =
+      typeof toFile === "function"
+        ? await toFile(bodyBuffer, fileName, { type: contentType })
+        : bodyBuffer;
+
+    const uploadParams = {
+      file: fileParam,
+      fileName,
+      folder: options.folder || this.folder,
+      useUniqueFileName: options.useUniqueFileName ?? false,
+      overwriteFile: options.overwriteFile ?? true,
+      ...(options.isPrivateFile !== undefined || this.isPrivateFile
+        ? { isPrivateFile: options.isPrivateFile ?? this.isPrivateFile }
+        : {}),
+      ...(Array.isArray(options.tags) && options.tags.length > 0
+        ? { tags: options.tags }
+        : {}),
+    };
+
+    const response = await this.client.files.upload(uploadParams);
+
+    if (!response || !response.fileId || !response.url) {
+      throw new Error("ImageKit upload did not return fileId and url.");
+    }
+
+    return {
+      key: response.filePath || normKey,
+      filePath: response.filePath || normKey,
+      fileId: response.fileId,
+      url: response.url,
+      size: response.size || size,
+      contentType,
+      provider: "imagekit",
+    };
+  }
+
+  async getFileStream(key, options = {}) {
+    const fetchFn = this.fetchImpl;
+    if (typeof fetchFn !== "function") {
+      throw new Error("Fetch API is unavailable for ImageKit retrieval.");
+    }
+
+    let targetUrl = options.url || null;
+    if (!targetUrl && options.fileId && this.client?.files?.get) {
+      try {
+        const meta = await this.client.files.get(options.fileId);
+        targetUrl = meta?.url || null;
+      } catch (err) {
+        if (err?.status === 404) return null;
+      }
+    }
+
+    if (!targetUrl && key) {
+      const candidate = this._buildUrl(key, {
+        signed: this.isPrivateFile,
+        expiresIn: this.signedUrlExpiresSeconds,
+      });
+      targetUrl = candidate;
+    }
+
+    if (!targetUrl) return null;
+
+    let response = await fetchFn(targetUrl, {
+      signal: AbortSignal.timeout(30_000),
+    });
+
+    // If private file requires signed URL, retry once with a signed ImageKit URL
+    if ((response.status === 401 || response.status === 403) && this.privateKey) {
+      const signedUrl = this._buildUrl(targetUrl, {
+        signed: true,
+        expiresIn: this.signedUrlExpiresSeconds,
+      });
+      if (signedUrl && signedUrl !== targetUrl) {
+        response = await fetchFn(signedUrl, {
+          signal: AbortSignal.timeout(30_000),
+        });
+        targetUrl = signedUrl;
+      }
+    }
+
+    if (response.status === 404) {
+      return null;
+    }
+
+    if (!response.ok) {
+      throw new Error(`ImageKit PDF fetch failed with status ${response.status}.`);
+    }
+
+    const contentLengthHeader = response.headers?.get?.("content-length");
+    const contentLength = contentLengthHeader
+      ? parseInt(contentLengthHeader, 10)
+      : undefined;
+    const contentType =
+      response.headers?.get?.("content-type") || "application/pdf";
+
+    let stream;
+    if (response.body && typeof Readable.fromWeb === "function") {
+      stream = Readable.fromWeb(response.body);
+    } else {
+      const buf = Buffer.from(await response.arrayBuffer());
+      stream = Readable.from(buf);
+    }
+
+    return {
+      stream,
+      contentType,
+      contentLength: Number.isFinite(contentLength) ? contentLength : undefined,
+      url: targetUrl,
+      provider: "imagekit",
+    };
+  }
+
+  async getSignedDownloadUrl(key, expiresInSeconds, options = {}) {
+    const target = options.url || key;
+    if (!target) return null;
+    return this._buildUrl(target, {
+      signed: true,
+      expiresIn: expiresInSeconds || this.signedUrlExpiresSeconds,
+    });
+  }
+
+  async deleteFile(key, options = {}) {
+    try {
+      let fileId = options?.fileId || null;
+
+      if (!fileId && key) {
+        // Check if key itself is an ImageKit 24-char hex ID
+        if (/^[a-f0-9]{24}$/i.test(key)) {
+          fileId = key;
+        } else {
+          const asset = await this._findAssetByKey(key);
+          fileId = asset?.fileId || null;
+        }
+      }
+
+      if (!fileId) {
+        return false;
+      }
+
+      await this.client.files.delete(fileId);
+      return true;
+    } catch (err) {
+      if (err?.status === 404) {
+        return false;
+      }
+      console.warn(`[ImageKitStorage] Failed to delete file ${options?.fileId || key}:`, err.message);
+      return false;
+    }
+  }
+
+  async deleteFiles(items = []) {
+    if (!items || items.length === 0) return true;
+
+    const fileIds = [];
+    const fallbackKeys = [];
+
+    for (const item of items) {
+      if (typeof item === "object" && item?.fileId) {
+        fileIds.push(item.fileId);
+      } else if (typeof item === "string" && /^[a-f0-9]{24}$/i.test(item)) {
+        fileIds.push(item);
+      } else {
+        fallbackKeys.push(typeof item === "object" ? item.key || item.filePath : item);
+      }
+    }
+
+    let allDeleted = true;
+
+    if (fileIds.length > 0 && this.client?.files?.bulk?.delete) {
+      try {
+        for (let i = 0; i < fileIds.length; i += 100) {
+          await this.client.files.bulk.delete({
+            fileIds: fileIds.slice(i, i + 100),
+          });
+        }
+      } catch (err) {
+        console.warn("[ImageKitStorage] Bulk delete failed, falling back:", err.message);
+        for (const id of fileIds) {
+          const ok = await this.deleteFile(id, { fileId: id });
+          if (!ok) allDeleted = false;
+        }
+      }
+    } else if (fileIds.length > 0) {
+      for (const id of fileIds) {
+        const ok = await this.deleteFile(id, { fileId: id });
+        if (!ok) allDeleted = false;
+      }
+    }
+
+    for (const key of fallbackKeys) {
+      if (!key) continue;
+      const ok = await this.deleteFile(key);
+      if (!ok) allDeleted = false;
+    }
+
+    return allDeleted;
+  }
+
+  async fileExists(key, options = {}) {
+    const meta = await this.getFileMetadata(key, options);
+    return Boolean(meta);
+  }
+
+  async getFileMetadata(key, options = {}) {
+    try {
+      let details = null;
+      if (options?.fileId && this.client?.files?.get) {
+        details = await this.client.files.get(options.fileId);
+      } else if (key) {
+        details = await this._findAssetByKey(key);
+      }
+
+      if (!details) return null;
+
+      return {
+        fileId: details.fileId,
+        url: details.url,
+        filePath: details.filePath,
+        size: details.size,
+        lastModified: details.updatedAt || details.createdAt,
+        contentType: "application/pdf",
+        provider: "imagekit",
+      };
+    } catch (err) {
+      if (err?.status === 404) {
+        return null;
+      }
+      throw err;
+    }
+  }
+}
+
+/**
  * S3-Compatible Cloud Storage Driver (AWS S3, Cloudflare R2, MinIO)
  */
 class S3StorageDriver {
@@ -204,6 +588,10 @@ class S3StorageDriver {
     }
   }
 
+  getProviderName() {
+    return "s3";
+  }
+
   async uploadFile(options, explicitKey = null) {
     const rawKey =
       explicitKey ||
@@ -213,35 +601,10 @@ class S3StorageDriver {
       options.originalname ||
       "file.pdf";
     const normKey = normalizeStorageKey(rawKey);
+    const contentType = options.contentType || "application/pdf";
+    const metadata = options.metadata || {};
 
-    const {
-      localFilePath,
-      buffer,
-      stream,
-      contentType = "application/pdf",
-      metadata = {},
-    } = options;
-
-    let bodyData;
-    let size = 0;
-
-    if (buffer) {
-      bodyData = buffer;
-      size = buffer.length;
-    } else if (localFilePath) {
-      bodyData = fs.readFileSync(localFilePath);
-      size = bodyData.length;
-    } else if (stream) {
-      // Buffer the stream to ensure size is known for S3 content-length
-      const chunks = [];
-      for await (const chunk of stream) {
-        chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
-      }
-      bodyData = Buffer.concat(chunks);
-      size = bodyData.length;
-    } else {
-      throw new Error("uploadFile requires buffer, localFilePath, or stream.");
-    }
+    const { bodyBuffer: bodyData, size } = await readUploadBuffer(options);
 
     const command = new PutObjectCommand({
       Bucket: this.bucket,
@@ -396,11 +759,19 @@ class StorageService {
   }
 
   init() {
-    this.provider = storageConfig.provider;
+    const config = getStorageConfig();
+    this.provider = config.provider;
     this.uploadsDir = resolveUploadsDir();
 
-    if (this.provider === "s3" && storageConfig.s3.bucket) {
-      this.driver = new S3StorageDriver(storageConfig.s3);
+    if (
+      this.provider === "imagekit" &&
+      config.imagekit.publicKey &&
+      config.imagekit.privateKey &&
+      config.imagekit.urlEndpoint
+    ) {
+      this.driver = new ImageKitStorageDriver(config.imagekit);
+    } else if (this.provider === "s3" && config.s3.bucket) {
+      this.driver = new S3StorageDriver(config.s3);
     } else {
       this.driver = new LocalStorageDriver(this.uploadsDir);
       this.provider = "local";
@@ -418,6 +789,10 @@ class StorageService {
       this.provider = provider;
       this.driver = customDriver;
     }
+  }
+
+  resetDriver() {
+    this.init();
   }
 
   getProvider() {
@@ -451,31 +826,31 @@ class StorageService {
     return await this.driver.uploadFile(options, key);
   }
 
-  async getFileStream(key) {
-    return await this.driver.getFileStream(key);
+  async getFileStream(key, options = {}) {
+    return await this.driver.getFileStream(key, options);
   }
 
-  async getSignedDownloadUrl(key, expiresInSeconds) {
-    return await this.driver.getSignedDownloadUrl(key, expiresInSeconds);
+  async getSignedDownloadUrl(key, expiresInSeconds, options = {}) {
+    return await this.driver.getSignedDownloadUrl(key, expiresInSeconds, options);
   }
 
-  async deleteFile(key) {
-    return await this.driver.deleteFile(key);
+  async deleteFile(key, options = {}) {
+    return await this.driver.deleteFile(key, options);
   }
 
   async deleteFiles(keys) {
     return await this.driver.deleteFiles(keys);
   }
 
-  async fileExists(key) {
-    return await this.driver.fileExists(key);
+  async fileExists(key, options = {}) {
+    return await this.driver.fileExists(key, options);
   }
 
-  async getFileMetadata(key) {
-    return await this.driver.getFileMetadata(key);
+  async getFileMetadata(key, options = {}) {
+    return await this.driver.getFileMetadata(key, options);
   }
 }
 
 export const storageService = new StorageService();
-export { LocalStorageDriver, S3StorageDriver, StorageService };
+export { LocalStorageDriver, ImageKitStorageDriver, S3StorageDriver, StorageService };
 export default storageService;

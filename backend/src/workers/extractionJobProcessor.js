@@ -14,8 +14,10 @@
 
 import path from "node:path";
 import fs from "node:fs";
+import os from "node:os";
 import { Worker } from "node:worker_threads";
 import pool from "../config/database.js";
+import { storageService } from "../services/storage.service.js";
 import { LeaseHeartbeat } from "./leaseHeartbeat.js";
 import { commitExtractionJobTransaction } from "./atomicPersistence.js";
 import { releaseJobForRetry, failJob } from "../repositories/extractionJob.repository.js";
@@ -160,8 +162,28 @@ export async function processExtractionJob({
     });
     heartbeat.start();
 
-    // 2. Resolve PDF path
-    const pdfPath = resolvePaperPdfPath(job.paper_file_path);
+    // 2. Resolve PDF path (download from ImageKit / cloud storage if not present locally)
+    let pdfPath = resolvePaperPdfPath(job.paper_file_path);
+    let tempCloudPdfPath = null;
+    if (!fs.existsSync(pdfPath) && (job.paper_imagekit_url || storageService.getProvider() !== "local")) {
+      try {
+        const streamRes = await storageService.getFileStream(job.paper_file_path, {
+          url: job.paper_imagekit_url || null,
+          fileId: job.paper_imagekit_file_id || null,
+        });
+        if (streamRes?.stream) {
+          tempCloudPdfPath = path.join(os.tmpdir(), `crpe-extract-${job.paper_id}-${Date.now()}.pdf`);
+          const chunks = [];
+          for await (const chunk of streamRes.stream) {
+            chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+          }
+          fs.writeFileSync(tempCloudPdfPath, Buffer.concat(chunks));
+          pdfPath = tempCloudPdfPath;
+        }
+      } catch (cloudFetchErr) {
+        console.warn(`[ExtractionProcessor] Failed to fetch PDF from cloud storage: ${cloudFetchErr.message}`);
+      }
+    }
     if (!fs.existsSync(pdfPath)) {
       const err = new Error(`Source PDF file not found at: ${pdfPath}`);
       err.code = "PDF_NOT_FOUND";
@@ -360,6 +382,13 @@ export async function processExtractionJob({
 
     throw err;
   } finally {
+    if (tempCloudPdfPath) {
+      try {
+        if (fs.existsSync(tempCloudPdfPath)) fs.unlinkSync(tempCloudPdfPath);
+      } catch {
+        // ignore temp cleanup errors
+      }
+    }
     if (timeoutTimer) {
       clearTimeout(timeoutTimer);
       timeoutTimer = null;

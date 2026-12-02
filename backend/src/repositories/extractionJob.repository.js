@@ -138,7 +138,7 @@ export async function claimNextJob(client, { workerId, leaseDurationSeconds = 45
       WHERE paper_extraction_jobs.id = candidate.candidate_id
       RETURNING ${JOB_SELECT_COLS}
     )
-    SELECT u.*, p.file_path AS paper_file_path
+    SELECT u.*, p.file_path AS paper_file_path, p.imagekit_file_id AS paper_imagekit_file_id, p.imagekit_url AS paper_imagekit_url
     FROM updated u
     JOIN papers p ON p.id = u.paper_id
   `;

@@ -20,6 +20,7 @@ const PAPER_SELECT_COLS = `
   id, title, abstract, authors, arxiv_id,
   doi, publication_year,
   file_size_bytes, mime_type,
+  storage_provider, imagekit_url, imagekit_file_id,
   uploader_id, visibility, is_archived,
   uploaded_at, updated_at
 `;
@@ -34,10 +35,13 @@ const PAPER_SELECT_COLS = `
  * @param {string|null} paper.doi
  * @param {number|null} paper.publicationYear
  * @param {string|null} paper.arxivId
- * @param {string}   paper.filePath        - Relative path stored in DB
+ * @param {string}   paper.filePath        - Relative path or storage key stored in DB
  * @param {number}   paper.fileSizeBytes
  * @param {string}   paper.mimeType
  * @param {string}   paper.uploaderId      - UUID of the uploading user
+ * @param {string|null} [paper.imagekitFileId]
+ * @param {string|null} [paper.imagekitUrl]
+ * @param {string}   [paper.storageProvider]
  * @returns {Promise<object>} The created paper row
  */
 export async function insertPaper({
@@ -52,12 +56,16 @@ export async function insertPaper({
   mimeType,
   uploaderId,
   visibility = 'PUBLIC',
+  imagekitFileId = null,
+  imagekitUrl = null,
+  storageProvider = 'local',
 }) {
   const result = await pool.query(
     `INSERT INTO papers
        (title, abstract, authors, doi, publication_year,
-        arxiv_id, file_path, file_size_bytes, mime_type, uploader_id, visibility)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+        arxiv_id, file_path, file_size_bytes, mime_type, uploader_id, visibility,
+        imagekit_file_id, imagekit_url, storage_provider)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
      RETURNING ${PAPER_SELECT_COLS}`,
     [
       title,
@@ -71,6 +79,9 @@ export async function insertPaper({
       mimeType,
       uploaderId,
       visibility === 'PRIVATE' ? 'PRIVATE' : 'PUBLIC',
+      imagekitFileId ?? null,
+      imagekitUrl ?? null,
+      storageProvider || 'local',
     ]
   );
   return result.rows[0];
@@ -104,13 +115,17 @@ export async function insertPaperWithJob({ client, paperData, jobData = {} }) {
     mimeType,
     uploaderId,
     visibility = 'PUBLIC',
+    imagekitFileId = null,
+    imagekitUrl = null,
+    storageProvider = 'local',
   } = paperData;
 
   const paperResult = await client.query(
     `INSERT INTO papers
        (title, abstract, authors, doi, publication_year,
-        arxiv_id, file_path, file_size_bytes, mime_type, uploader_id, visibility)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+        arxiv_id, file_path, file_size_bytes, mime_type, uploader_id, visibility,
+        imagekit_file_id, imagekit_url, storage_provider)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
      RETURNING ${PAPER_SELECT_COLS}`,
     [
       title,
@@ -124,6 +139,9 @@ export async function insertPaperWithJob({ client, paperData, jobData = {} }) {
       mimeType,
       uploaderId,
       visibility === 'PRIVATE' ? 'PRIVATE' : 'PUBLIC',
+      imagekitFileId ?? null,
+      imagekitUrl ?? null,
+      storageProvider || 'local',
     ]
   );
 
@@ -363,6 +381,27 @@ export async function deletePaperById(paperId) {
   const result = await pool.query(
     `DELETE FROM papers WHERE id = $1 RETURNING id`,
     [paperId]
+  );
+  return result.rows[0] || null;
+}
+
+/**
+ * Update ImageKit storage metadata on an existing paper record.
+ */
+export async function updatePaperStorageMetadata(
+  paperId,
+  { filePath, imagekitFileId, imagekitUrl, storageProvider }
+) {
+  const result = await pool.query(
+    `UPDATE papers
+     SET file_path = COALESCE($1, file_path),
+         imagekit_file_id = $2,
+         imagekit_url = $3,
+         storage_provider = $4,
+         updated_at = CURRENT_TIMESTAMP
+     WHERE id = $5
+     RETURNING id, file_path, imagekit_file_id, imagekit_url, storage_provider`,
+    [filePath ?? null, imagekitFileId ?? null, imagekitUrl ?? null, storageProvider || 'imagekit', paperId]
   );
   return result.rows[0] || null;
 }
