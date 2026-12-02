@@ -67,7 +67,7 @@ export function buildStorageConfig(envVars = process.env) {
     s3: {
       endpoint: envVars.S3_ENDPOINT ? envVars.S3_ENDPOINT.trim() : null,
       bucket: (envVars.S3_BUCKET_NAME || envVars.S3_BUCKET || "").trim(),
-      region: (envVars.S3_REGION || "auto").trim(),
+      region: (envVars.S3_REGION || "us-east-1").trim(),
       accessKeyId: (envVars.S3_ACCESS_KEY_ID || "").trim(),
       secretAccessKey: (envVars.S3_SECRET_ACCESS_KEY || "").trim(),
       forcePathStyle: envVars.S3_FORCE_PATH_STYLE === "true",
@@ -79,7 +79,7 @@ export function buildStorageConfig(envVars = process.env) {
 
 /**
  * Validates storage configuration.
- * Throws a clear error when STORAGE_PROVIDER is unsupported or when S3/R2
+ * Throws a clear error when STORAGE_PROVIDER is unsupported or when S3
  * is selected without required bucket and credentials (no silent fallback).
  */
 export function validateStorageConfig(config = storageConfig) {
@@ -97,7 +97,7 @@ export function validateStorageConfig(config = storageConfig) {
 
     if (missing.length > 0) {
       throw new Error(
-        `Invalid S3/R2 storage configuration: missing required environment variable(s): ${missing.join(", ")}.`
+        `Invalid S3 storage configuration: missing required environment variable(s): ${missing.join(", ")}.`
       );
     }
 
@@ -107,7 +107,7 @@ export function validateStorageConfig(config = storageConfig) {
         parsed = new URL(config.s3.endpoint);
       } catch {
         throw new Error(
-          "Invalid S3_ENDPOINT URL. Expected an http(s) URL (e.g. https://<account-id>.r2.cloudflarestorage.com)."
+          "Invalid S3_ENDPOINT URL. Expected an http(s) URL."
         );
       }
       if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
