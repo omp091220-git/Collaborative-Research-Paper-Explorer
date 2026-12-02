@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import { useMemo } from 'react';
 
 /**
  * LaTeX symbol mappings for clean fallback rendering when KaTeX is not yet loaded.

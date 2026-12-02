@@ -24,7 +24,7 @@ export default function AppLayout() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
       return localStorage.getItem('crpe_sidebar_collapsed') === 'true';
-    } catch (_) {
+    } catch {
       return false;
     }
   });

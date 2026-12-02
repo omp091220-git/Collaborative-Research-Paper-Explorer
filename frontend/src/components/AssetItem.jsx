@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 
 /**
  * Renders a single extracted asset (figure, chart, or table) with its thumbnail,

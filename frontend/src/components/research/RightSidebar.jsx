@@ -7,21 +7,16 @@ import {
   Plus,
   Search,
   FolderTree,
-  FolderPlus,
   X,
   Edit2,
   Trash2,
   MapPin,
-  ExternalLink,
-  SlidersHorizontal,
   Check,
   FileText,
   Quote,
   Code2,
-  Sparkles,
 } from 'lucide-react';
 import Badge from '../common/Badge';
-import Button from '../common/Button';
 import TagTreeItem from '../tags/TagTreeItem';
 import ConfirmationDialog from '../common/ConfirmationDialog';
 import { formatDate } from '../../utils/formatters';
@@ -42,7 +37,7 @@ export default function RightSidebar({
   onCreateManualAnnotation,
   // FR-10 Topic Hierarchy props
   tagTree = [],
-  allTags = [],
+  allTags: _allTags = [],
   selectedTagId,
   onSelectTag,
   onOpenCreateTopicModal,
@@ -181,8 +176,6 @@ export default function RightSidebar({
         )
     );
   }, [annotations, assignmentsByAnnotation, paragraphSearch]);
-
-  const savedParagraphs = taggedParagraphs;
 
   const requestDeleteAnnotation = (ann) => {
     setItemToDelete(ann);

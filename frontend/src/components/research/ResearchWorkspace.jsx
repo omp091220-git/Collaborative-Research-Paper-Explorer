@@ -20,15 +20,15 @@ import ErrorBoundary from '../common/ErrorBoundary';
 export default function ResearchWorkspace({
   paperId: initialPaperId,
   paper: initialPaper,
-  pdfUrl,
+  pdfUrl: _pdfUrl,
   className = '',
   onSelectPaper: onSelectPaperProp,
   onOpenDetails,
   onOpenDiscussions,
-  onOpenSummaries,
-  onOpenCollaborators,
-  isBookmarked,
-  onToggleBookmark,
+  onOpenSummaries: _onOpenSummaries,
+  onOpenCollaborators: _onOpenCollaborators,
+  isBookmarked: _isBookmarked,
+  onToggleBookmark: _onToggleBookmark,
 }) {
   const { user, isAdmin, isResearcher, isStudent } = useAuth();
   const { addToast } = useToast();
@@ -119,7 +119,7 @@ export default function ResearchWorkspace({
 
   // ── 3. Annotations & Highlights State ─────────────────────────────────────
   const [annotations, setAnnotations] = useState([]);
-  const [loadingAnnotations, setLoadingAnnotations] = useState(false);
+  const [, setLoadingAnnotations] = useState(false);
   const [activeAnnotationId, setActiveAnnotationId] = useState(urlAnnotationIdParam || null);
 
   // Sync state when URL params change (e.g. page or annotationId)
@@ -813,7 +813,7 @@ export default function ResearchWorkspace({
       try {
         iframe.contentWindow?.focus();
         iframe.contentWindow?.print();
-      } catch (_) {
+      } catch {
         window.open(blobUrl, '_blank')?.print();
       }
       setTimeout(() => {

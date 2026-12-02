@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { Sparkles, AlertTriangle, Check, X, Shield, Globe, RefreshCw } from 'lucide-react';
+import { Sparkles, AlertTriangle, X, Shield, Globe, RefreshCw } from 'lucide-react';
 import {
   getTagSuggestions,
   generateTagSuggestions,

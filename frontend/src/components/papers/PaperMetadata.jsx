@@ -9,7 +9,6 @@ import {
   User,
   Share2,
   Tag,
-  ShieldCheck,
 } from 'lucide-react';
 import Badge from '../common/Badge';
 import Button from '../common/Button';

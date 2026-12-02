@@ -17,7 +17,6 @@ import {
   AlertCircle,
   RefreshCw,
   Loader2,
-  Tag,
   MessageSquare,
 } from 'lucide-react';
 
@@ -86,9 +85,10 @@ export default function PdfReader({
   // Component mount & unmount lifecycle tracking
   useEffect(() => {
     isMountedRef.current = true;
+    const extractionIdRef = activeExtractionIdRef;
     return () => {
       isMountedRef.current = false;
-      activeExtractionIdRef.current++;
+      extractionIdRef.current++;
     };
   }, []);
 

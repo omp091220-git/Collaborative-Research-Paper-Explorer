@@ -13,7 +13,7 @@ export default function PaperFilters({
   onTopicChange,
   topics = [],
   selectedYear = '',
-  onYearChange,
+  onYearChange: _onYearChange,
   sortBy,
   onSortByChange,
   onSortChange,
