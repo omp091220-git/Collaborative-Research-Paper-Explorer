@@ -399,35 +399,71 @@ export async function rejectAccessRequest({ requestId, rejectionReason = null, u
  * @param {object} params.user
  */
 export async function cancelAccessRequest({ requestId, user }) {
-  const request = await accessRequestRepo.findAccessRequestById(requestId);
-  if (!request) {
-    throw new AccessRequestError('Access request not found.', 404);
-  }
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
 
-  // Only the requester can cancel
-  if (request.requester_id !== user.id) {
-    throw new AccessRequestError('You can only cancel your own access requests.', 403);
-  }
-
-  if (request.status !== 'PENDING') {
-    throw new AccessRequestError(
-      `This request cannot be cancelled because it is already ${request.status}.`,
-      400
+    const reqRes = await client.query(
+      `SELECT r.*, p.title as paper_title
+       FROM paper_access_requests r
+       JOIN papers p ON p.id = r.paper_id
+       WHERE r.id = $1 FOR UPDATE`,
+      [requestId]
     );
+
+    if (reqRes.rows.length === 0) {
+      throw new AccessRequestError('Access request not found.', 404);
+    }
+
+    const request = reqRes.rows[0];
+
+    // Only the original requester can cancel
+    if (request.requester_id !== user.id) {
+      throw new AccessRequestError('You can only cancel your own access requests.', 403);
+    }
+
+    // Only PENDING requests can be cancelled
+    if (request.status !== 'PENDING') {
+      throw new AccessRequestError(
+        `This request cannot be cancelled because it is already ${request.status}.`,
+        400
+      );
+    }
+
+    const updateRes = await client.query(
+      `UPDATE paper_access_requests
+       SET status = 'CANCELLED',
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = $1 AND status = 'PENDING'
+       RETURNING *`,
+      [requestId]
+    );
+
+    if (updateRes.rows.length === 0) {
+      throw new AccessRequestError(
+        'Request could not be cancelled. It may have already been updated by another transaction.',
+        400
+      );
+    }
+
+    const updated = updateRes.rows[0];
+
+    await paperAuditRepo.logAuditEvent(
+      {
+        paperId: request.paper_id,
+        actorId: user.id,
+        eventType: paperAuditRepo.AUDIT_EVENTS.REQUEST_CANCELLED,
+        eventData: { requestId },
+      },
+      client
+    );
+
+    await client.query('COMMIT');
+    return updated;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
   }
-
-  const updated = await accessRequestRepo.updateRequestStatus({
-    id: requestId,
-    status: 'CANCELLED',
-    decidedBy: user.id,
-  });
-
-  await paperAuditRepo.logAuditEvent({
-    paperId: request.paper_id,
-    actorId: user.id,
-    eventType: paperAuditRepo.AUDIT_EVENTS.REQUEST_CANCELLED,
-    eventData: { requestId },
-  });
-
-  return updated;
 }

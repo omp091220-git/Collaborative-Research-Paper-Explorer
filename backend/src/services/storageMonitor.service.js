@@ -1,11 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import pool from "../config/database.js";
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const UPLOADS_DIR = path.resolve(__dirname, "../../../uploads");
+import { UPLOADS_DIR, storageConfig } from "../config/storage.js";
+import { storageService } from "./storage.service.js";
 
 /**
  * Format bytes to human-readable strings (B, KB, MB, GB).
@@ -176,6 +173,7 @@ export const getStorageMetrics = async () => {
   }
 
   return {
+    provider: storageService.getProvider(),
     quota: {
       configured: quotaConfigured,
       quotaBytes,

@@ -22,6 +22,12 @@ function tokenFor(id, email, role = "RESEARCHER") {
 
 test("Paper Ownership, Visibility, Access Requests & Collaboration Management Suite", async (t) => {
   const originalQuery = pool.query;
+  const originalConnect = pool.connect;
+
+  pool.connect = async () => ({
+    query: pool.query,
+    release: () => {},
+  });
 
   // In-memory state for mock DB queries
   let papers = [];
@@ -233,6 +239,32 @@ test("Paper Ownership, Visibility, Access Requests & Collaboration Management Su
         ],
         rowCount: 1,
       };
+    }
+
+    // 9b. Access requests: list by requester or owner
+    if (!s.includes("total_papers") && s.includes("FROM paper_access_requests r") && (s.includes("r.requester_id = $1") || s.includes("r.owner_id = $1"))) {
+      let filtered = accessRequests.slice();
+      if (s.includes("r.requester_id = $1")) {
+        filtered = filtered.filter((r) => r.requester_id === params[0]);
+      } else if (s.includes("r.owner_id = $1")) {
+        filtered = filtered.filter((r) => r.owner_id === params[0]);
+      }
+      if (s.includes("r.status = $")) {
+        const statusVal = params.find((p) => ["PENDING", "APPROVED", "REJECTED", "CANCELLED", "REVOKED"].includes(p));
+        if (statusVal) {
+          filtered = filtered.filter((r) => r.status === statusVal);
+        }
+      }
+      if (s.includes("SELECT COUNT(*)")) {
+        return { rows: [{ total: filtered.length }], rowCount: 1 };
+      }
+      return { rows: filtered, rowCount: filtered.length };
+    }
+
+    // 9c. Audit logs: find by paper
+    if (s.includes("FROM paper_audit_log al")) {
+      const filtered = auditLogs.filter((x) => x.paper_id === params[0]);
+      return { rows: filtered, rowCount: filtered.length };
     }
 
     // 10. Access requests: update status
@@ -581,7 +613,7 @@ test("Paper Ownership, Visibility, Access Requests & Collaboration Management Su
     assert.match(res.body.error, /read-only access/i);
   });
 
-  await t.test("2.5 Requester can cancel their own pending request", async () => {
+  await t.test("2.5 Requester can cancel their own pending request (POST)", async () => {
     resetState();
     accessRequests = [
       {
@@ -602,6 +634,354 @@ test("Paper Ownership, Visibility, Access Requests & Collaboration Management Su
 
     assert.equal(res.status, 200);
     assert.equal(accessRequests[0].status, "CANCELLED");
+  });
+
+  await t.test("2.6 Requester can cancel their own pending request via DELETE and write audit log", async () => {
+    resetState();
+    accessRequests = [
+      {
+        id: REQUEST_ID,
+        paper_id: PRIVATE_PAPER_ID,
+        requester_id: RESEARCHER_B_ID,
+        owner_id: OWNER_ID,
+        requested_permission: "VIEW",
+        status: "PENDING",
+      },
+    ];
+
+    const token = tokenFor(RESEARCHER_B_ID, "bob@univ.edu", "RESEARCHER");
+
+    const res = await request(app)
+      .delete(`/api/access-requests/${REQUEST_ID}`)
+      .set("Authorization", `Bearer ${token}`).set("Cookie", [`token=${token}`]);
+
+    assert.equal(res.status, 200);
+    assert.equal(res.body.request.status, "CANCELLED");
+    assert.equal(accessRequests[0].status, "CANCELLED");
+
+    // Check audit log
+    const audit = auditLogs.find((al) => al.event_type === "REQUEST_CANCELLED");
+    assert.ok(audit, "REQUEST_CANCELLED audit event should be logged");
+    assert.equal(audit.paper_id, PRIVATE_PAPER_ID);
+    assert.equal(audit.actor_id, RESEARCHER_B_ID);
+  });
+
+  await t.test("2.7 Requester can cancel their own pending request via PATCH", async () => {
+    resetState();
+    accessRequests = [
+      {
+        id: REQUEST_ID,
+        paper_id: PRIVATE_PAPER_ID,
+        requester_id: RESEARCHER_B_ID,
+        owner_id: OWNER_ID,
+        requested_permission: "VIEW",
+        status: "PENDING",
+      },
+    ];
+
+    const token = tokenFor(RESEARCHER_B_ID, "bob@univ.edu", "RESEARCHER");
+
+    const res = await request(app)
+      .patch(`/api/access-requests/${REQUEST_ID}`)
+      .set("Authorization", `Bearer ${token}`).set("Cookie", [`token=${token}`]);
+
+    assert.equal(res.status, 200);
+    assert.equal(res.body.request.status, "CANCELLED");
+    assert.equal(accessRequests[0].status, "CANCELLED");
+  });
+
+  await t.test("2.8 Another user cannot cancel requester's pending request (403)", async () => {
+    resetState();
+    accessRequests = [
+      {
+        id: REQUEST_ID,
+        paper_id: PRIVATE_PAPER_ID,
+        requester_id: RESEARCHER_B_ID,
+        owner_id: OWNER_ID,
+        requested_permission: "VIEW",
+        status: "PENDING",
+      },
+    ];
+
+    // Researcher A attempts to cancel Researcher B's request
+    const token = tokenFor(RESEARCHER_A_ID, "alice@univ.edu", "RESEARCHER");
+
+    const res = await request(app)
+      .delete(`/api/access-requests/${REQUEST_ID}`)
+      .set("Authorization", `Bearer ${token}`).set("Cookie", [`token=${token}`]);
+
+    assert.equal(res.status, 403);
+    assert.match(res.body.error, /only cancel your own/i);
+    assert.equal(accessRequests[0].status, "PENDING");
+  });
+
+  await t.test("2.9 Owner cannot cancel request via requester-only cancellation endpoint (403)", async () => {
+    resetState();
+    accessRequests = [
+      {
+        id: REQUEST_ID,
+        paper_id: PRIVATE_PAPER_ID,
+        requester_id: RESEARCHER_B_ID,
+        owner_id: OWNER_ID,
+        requested_permission: "VIEW",
+        status: "PENDING",
+      },
+    ];
+
+    // Paper owner attempts cancellation instead of approval/rejection
+    const token = tokenFor(OWNER_ID, "owner@univ.edu", "RESEARCHER");
+
+    const res = await request(app)
+      .delete(`/api/access-requests/${REQUEST_ID}`)
+      .set("Authorization", `Bearer ${token}`).set("Cookie", [`token=${token}`]);
+
+    assert.equal(res.status, 403);
+    assert.match(res.body.error, /only cancel your own/i);
+    assert.equal(accessRequests[0].status, "PENDING");
+  });
+
+  await t.test("2.10 Cancellation of already APPROVED request is rejected (400)", async () => {
+    resetState();
+    accessRequests = [
+      {
+        id: REQUEST_ID,
+        paper_id: PRIVATE_PAPER_ID,
+        requester_id: RESEARCHER_B_ID,
+        owner_id: OWNER_ID,
+        requested_permission: "VIEW",
+        status: "APPROVED",
+      },
+    ];
+
+    const token = tokenFor(RESEARCHER_B_ID, "bob@univ.edu", "RESEARCHER");
+
+    const res = await request(app)
+      .delete(`/api/access-requests/${REQUEST_ID}`)
+      .set("Authorization", `Bearer ${token}`).set("Cookie", [`token=${token}`]);
+
+    assert.equal(res.status, 400);
+    assert.match(res.body.error, /already APPROVED/i);
+    assert.equal(accessRequests[0].status, "APPROVED");
+  });
+
+  await t.test("2.11 Cancellation of already REJECTED request is rejected (400)", async () => {
+    resetState();
+    accessRequests = [
+      {
+        id: REQUEST_ID,
+        paper_id: PRIVATE_PAPER_ID,
+        requester_id: RESEARCHER_B_ID,
+        owner_id: OWNER_ID,
+        requested_permission: "VIEW",
+        status: "REJECTED",
+      },
+    ];
+
+    const token = tokenFor(RESEARCHER_B_ID, "bob@univ.edu", "RESEARCHER");
+
+    const res = await request(app)
+      .delete(`/api/access-requests/${REQUEST_ID}`)
+      .set("Authorization", `Bearer ${token}`).set("Cookie", [`token=${token}`]);
+
+    assert.equal(res.status, 400);
+    assert.match(res.body.error, /already REJECTED/i);
+    assert.equal(accessRequests[0].status, "REJECTED");
+  });
+
+  await t.test("2.12 Cancellation of already CANCELLED request is rejected (400)", async () => {
+    resetState();
+    accessRequests = [
+      {
+        id: REQUEST_ID,
+        paper_id: PRIVATE_PAPER_ID,
+        requester_id: RESEARCHER_B_ID,
+        owner_id: OWNER_ID,
+        requested_permission: "VIEW",
+        status: "CANCELLED",
+      },
+    ];
+
+    const token = tokenFor(RESEARCHER_B_ID, "bob@univ.edu", "RESEARCHER");
+
+    const res = await request(app)
+      .delete(`/api/access-requests/${REQUEST_ID}`)
+      .set("Authorization", `Bearer ${token}`).set("Cookie", [`token=${token}`]);
+
+    assert.equal(res.status, 400);
+    assert.match(res.body.error, /already CANCELLED/i);
+  });
+
+  await t.test("2.13 Cancellation of non-existent request returns 404", async () => {
+    resetState();
+    const NON_EXISTENT_ID = "99999999-0000-4000-8000-000000000099";
+    const token = tokenFor(RESEARCHER_B_ID, "bob@univ.edu", "RESEARCHER");
+
+    const res = await request(app)
+      .delete(`/api/access-requests/${NON_EXISTENT_ID}`)
+      .set("Authorization", `Bearer ${token}`).set("Cookie", [`token=${token}`]);
+
+    assert.equal(res.status, 404);
+    assert.match(res.body.error, /not found/i);
+  });
+
+  await t.test("2.14 Database failure during cancellation returns 500 error", async () => {
+    resetState();
+    accessRequests = [
+      {
+        id: REQUEST_ID,
+        paper_id: PRIVATE_PAPER_ID,
+        requester_id: RESEARCHER_B_ID,
+        owner_id: OWNER_ID,
+        requested_permission: "VIEW",
+        status: "PENDING",
+      },
+    ];
+
+    // Mock query to simulate database failure on UPDATE
+    const currentQuery = pool.query;
+    pool.query = async (sql, params) => {
+      const s = (typeof sql === "string" ? sql : sql.text || "");
+      if (s.includes("UPDATE paper_access_requests")) {
+        throw new Error("DB Connection Lost");
+      }
+      return currentQuery(sql, params);
+    };
+
+    try {
+      const token = tokenFor(RESEARCHER_B_ID, "bob@univ.edu", "RESEARCHER");
+
+      const res = await request(app)
+        .delete(`/api/access-requests/${REQUEST_ID}`)
+        .set("Authorization", `Bearer ${token}`).set("Cookie", [`token=${token}`]);
+
+      assert.equal(res.status, 500);
+      assert.match(res.body.error, /internal server error/i);
+      assert.equal(accessRequests[0].status, "PENDING");
+    } finally {
+      pool.query = currentQuery;
+    }
+  });
+
+  await t.test("2.15 Cancelled request does not grant paper access", async () => {
+    resetState();
+    accessRequests = [
+      {
+        id: REQUEST_ID,
+        paper_id: PRIVATE_PAPER_ID,
+        requester_id: RESEARCHER_B_ID,
+        owner_id: OWNER_ID,
+        requested_permission: "VIEW",
+        status: "PENDING",
+      },
+    ];
+
+    const token = tokenFor(RESEARCHER_B_ID, "bob@univ.edu", "RESEARCHER");
+
+    // Cancel request
+    await request(app)
+      .delete(`/api/access-requests/${REQUEST_ID}`)
+      .set("Authorization", `Bearer ${token}`).set("Cookie", [`token=${token}`]);
+
+    assert.equal(accessRequests[0].status, "CANCELLED");
+
+    // Attempt to access private paper -> still 403
+    const paperRes = await request(app)
+      .get(`/api/papers/${PRIVATE_PAPER_ID}`)
+      .set("Authorization", `Bearer ${token}`).set("Cookie", [`token=${token}`]);
+
+    assert.equal(paperRes.status, 403);
+    assert.equal(paperRes.body.is_private, true);
+  });
+
+  await t.test("2.16 Cancelled request no longer appears in pending lists", async () => {
+    resetState();
+    accessRequests = [
+      {
+        id: REQUEST_ID,
+        paper_id: PRIVATE_PAPER_ID,
+        requester_id: RESEARCHER_B_ID,
+        owner_id: OWNER_ID,
+        requested_permission: "VIEW",
+        status: "PENDING",
+      },
+    ];
+
+    const token = tokenFor(RESEARCHER_B_ID, "bob@univ.edu", "RESEARCHER");
+
+    // Initially appears in pending
+    let listRes = await request(app)
+      .get(`/api/access-requests/my?status=PENDING`)
+      .set("Authorization", `Bearer ${token}`).set("Cookie", [`token=${token}`]);
+    assert.equal(listRes.status, 200);
+    assert.equal(listRes.body.requests.length, 1);
+
+    // Cancel request
+    await request(app)
+      .delete(`/api/access-requests/${REQUEST_ID}`)
+      .set("Authorization", `Bearer ${token}`).set("Cookie", [`token=${token}`]);
+
+    // Query pending list again
+    listRes = await request(app)
+      .get(`/api/access-requests/my?status=PENDING`)
+      .set("Authorization", `Bearer ${token}`).set("Cookie", [`token=${token}`]);
+    assert.equal(listRes.status, 200);
+    assert.equal(listRes.body.requests.length, 0);
+
+    // Query cancelled list -> now appears in CANCELLED
+    const cancelledRes = await request(app)
+      .get(`/api/access-requests/my?status=CANCELLED`)
+      .set("Authorization", `Bearer ${token}`).set("Cookie", [`token=${token}`]);
+    assert.equal(cancelledRes.status, 200);
+    assert.equal(cancelledRes.body.requests.length, 1);
+  });
+
+  await t.test("2.17 Audit endpoint returns audit trail for paper owner", async () => {
+    resetState();
+    auditLogs = [
+      {
+        id: "audit-1",
+        paper_id: PRIVATE_PAPER_ID,
+        actor_id: OWNER_ID,
+        event_type: "PAPER_UPLOADED",
+        event_data: { title: "Proprietary Quantum Computing" },
+        created_at: new Date().toISOString(),
+      },
+    ];
+
+    const token = tokenFor(OWNER_ID, "owner@univ.edu", "RESEARCHER");
+
+    const res = await request(app)
+      .get(`/api/access-requests/paper/${PRIVATE_PAPER_ID}/audit?limit=50`)
+      .set("Authorization", `Bearer ${token}`).set("Cookie", [`token=${token}`]);
+
+    assert.equal(res.status, 200);
+    assert.equal(res.body.logs.length, 1);
+    assert.equal(res.body.logs[0].event_type, "PAPER_UPLOADED");
+  });
+
+  await t.test("2.18 Audit endpoint returns 403 for unauthorized researcher on private paper", async () => {
+    resetState();
+    const token = tokenFor(RESEARCHER_B_ID, "bob@univ.edu", "RESEARCHER");
+
+    const res = await request(app)
+      .get(`/api/access-requests/paper/${PRIVATE_PAPER_ID}/audit?limit=50`)
+      .set("Authorization", `Bearer ${token}`).set("Cookie", [`token=${token}`]);
+
+    assert.equal(res.status, 403);
+    assert.match(res.body.error, /permission to view audit history/i);
+  });
+
+  await t.test("2.19 Audit endpoint returns 404 for non-existent paper", async () => {
+    resetState();
+    const NON_EXISTENT_PAPER = "99999999-0000-4000-8000-000000000099";
+    const token = tokenFor(OWNER_ID, "owner@univ.edu", "RESEARCHER");
+
+    const res = await request(app)
+      .get(`/api/access-requests/paper/${NON_EXISTENT_PAPER}/audit?limit=50`)
+      .set("Authorization", `Bearer ${token}`).set("Cookie", [`token=${token}`]);
+
+    assert.equal(res.status, 404);
+    assert.match(res.body.error, /paper not found/i);
   });
 
   // ---------------------------------------------------------------------------
@@ -804,4 +1184,7 @@ test("Paper Ownership, Visibility, Access Requests & Collaboration Management Su
 
     assert.equal(res.status, 403);
   });
+
+  pool.query = originalQuery;
+  pool.connect = originalConnect;
 });

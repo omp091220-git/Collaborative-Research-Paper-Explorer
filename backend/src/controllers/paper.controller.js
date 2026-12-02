@@ -20,6 +20,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import pool from "../config/database.js";
+import { UPLOADS_DIR } from "../config/storage.js";
+import { storageService } from "../services/storage.service.js";
 
 import {
   insertPaper,
@@ -43,8 +45,7 @@ import * as paperAuditRepo from "../repositories/paperAudit.repository.js";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Resolve the uploads directory root (same resolution as FR-06 used).
-const UPLOADS_DIR = path.resolve(__dirname, "../../../uploads");
+// UPLOADS_DIR is canonically resolved in config/storage.js
 
 /**
  * GET /api/papers
@@ -119,16 +120,40 @@ export const uploadPaper = async (req, res, next) => {
 
     const { title, abstract, authors, doi, publicationYear } = validation.data;
 
-    // Store a relative path (portable across deployments).
-    const relativeFilePath = path
-      .relative(path.resolve(__dirname, "../../.."), uploadedFilePath)
-      .replace(/\\/g, "/");
+    // Determine canonical relative storage key
+    let relativeFilePath = storageService.getCanonicalKey(uploadedFilePath);
+    let uploadedToCloud = false;
+
+    // If cloud storage is configured, upload to S3 and unlink local temp file
+    if (storageService.getStorageProvider() === "s3") {
+      try {
+        const cloudUpload = await storageService.uploadFile({
+          localFilePath: uploadedFilePath,
+          destinationKey: relativeFilePath,
+          contentType: "application/pdf",
+          metadata: {
+            title: title.slice(0, 100),
+            uploaderId: req.user.id,
+          },
+        });
+        relativeFilePath = cloudUpload.key;
+        uploadedToCloud = true;
+        safeUnlink(uploadedFilePath);
+      } catch (uploadErr) {
+        safeUnlink(uploadedFilePath);
+        return next(new Error(`Failed to upload paper to cloud storage: ${uploadErr.message}`));
+      }
+    }
 
     let client;
     try {
       client = await pool.connect();
     } catch (connError) {
-      safeUnlink(uploadedFilePath);
+      if (uploadedToCloud) {
+        await storageService.deleteFile(relativeFilePath).catch(() => {});
+      } else {
+        safeUnlink(uploadedFilePath);
+      }
       return next(connError);
     }
 
@@ -168,7 +193,11 @@ export const uploadPaper = async (req, res, next) => {
       });
     } catch (dbError) {
       await client.query("ROLLBACK").catch(() => {});
-      safeUnlink(uploadedFilePath);
+      if (uploadedToCloud) {
+        await storageService.deleteFile(relativeFilePath).catch(() => {});
+      } else {
+        safeUnlink(uploadedFilePath);
+      }
       // Unique constraint violation (file_path or doi)
       if (dbError.code === "23505") {
         return res
@@ -271,15 +300,38 @@ export const importPaper = async (req, res, next) => {
         .json({ error: "The downloaded file is not a valid PDF." });
     }
 
-    const relativeFilePath = path
-      .relative(path.resolve(__dirname, "../../.."), destPath)
-      .replace(/\\/g, "/");
+    let relativeFilePath = storageService.getCanonicalKey(destPath);
+    let uploadedToCloud = false;
+
+    if (storageService.getStorageProvider() === "s3") {
+      try {
+        const cloudUpload = await storageService.uploadFile({
+          localFilePath: destPath,
+          destinationKey: relativeFilePath,
+          contentType: "application/pdf",
+          metadata: {
+            title: metadata.title.slice(0, 100),
+            arxivId,
+          },
+        });
+        relativeFilePath = cloudUpload.key;
+        uploadedToCloud = true;
+        safeUnlink(destPath);
+      } catch (uploadErr) {
+        safeUnlink(destPath);
+        return next(new Error(`Failed to upload arXiv paper to cloud storage: ${uploadErr.message}`));
+      }
+    }
 
     let client;
     try {
       client = await pool.connect();
     } catch (connError) {
-      safeUnlink(destPath);
+      if (uploadedToCloud) {
+        await storageService.deleteFile(relativeFilePath).catch(() => {});
+      } else {
+        safeUnlink(destPath);
+      }
       return next(connError);
     }
 
@@ -319,7 +371,11 @@ export const importPaper = async (req, res, next) => {
       });
     } catch (dbError) {
       await client.query("ROLLBACK").catch(() => {});
-      safeUnlink(destPath);
+      if (uploadedToCloud) {
+        await storageService.deleteFile(relativeFilePath).catch(() => {});
+      } else {
+        safeUnlink(destPath);
+      }
       if (dbError.code === "23505") {
         return res.status(409).json({
           error: `This paper (arXiv:${arxivId}) is already in the system.`,

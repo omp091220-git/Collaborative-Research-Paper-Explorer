@@ -5,6 +5,8 @@
 
 import * as accessRequestService from '../services/accessRequest.service.js';
 import * as accessRequestRepo from '../repositories/accessRequest.repository.js';
+import * as paperAuditRepo from '../repositories/paperAudit.repository.js';
+import { checkPaperAccess } from '../services/paperPermission.service.js';
 import { AccessRequestError } from '../services/accessRequest.service.js';
 
 const handleServiceError = (err, res, next) => {
@@ -219,6 +221,34 @@ export async function cancelRequest(req, res, next) {
       message: 'Access request cancelled successfully.',
       request: result,
     });
+  } catch (err) {
+    return handleServiceError(err, res, next);
+  }
+}
+
+/**
+ * GET /api/access-requests/paper/:paperId/audit
+ * Retrieve audit history logs for a paper.
+ */
+export async function getPaperAuditLogs(req, res, next) {
+  try {
+    const { paperId } = req.params;
+    if (!isValidUUID(paperId)) {
+      return res.status(400).json({ error: 'paper_id must be a valid UUID.' });
+    }
+
+    const { allowed, reason, paper } = await checkPaperAccess(paperId, req.user, 'VIEW');
+    if (!allowed) {
+      if (reason === 'not_found' || !paper) {
+        return res.status(404).json({ error: 'Paper not found.' });
+      }
+      return res.status(403).json({ error: 'You do not have permission to view audit history for this paper.' });
+    }
+
+    const limitNum = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 50));
+    const logs = await paperAuditRepo.findAuditLogByPaper(paperId, limitNum);
+
+    return res.status(200).json({ logs, total: logs.length });
   } catch (err) {
     return handleServiceError(err, res, next);
   }
