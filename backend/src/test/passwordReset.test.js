@@ -20,9 +20,9 @@ import {
 } from '../utils/validation.js';
 import {
   sendPasswordResetEmail,
-  createGmailClient,
-  _setGmailClientForTesting,
-  _resetGmailClientForTesting,
+  createSmtpTransporter,
+  _setTransporterForTesting,
+  _resetTransporterForTesting,
 } from '../utils/emailService.js';
 import {
   createSession,
@@ -107,7 +107,7 @@ describe('Password Reset Feature Test Suite', () => {
     _resetFindUserByEmailForTesting();
     _resetCreatePasswordResetTokenForTesting();
     _resetInvalidateResetTokensForTesting();
-    _resetGmailClientForTesting();
+    _resetTransporterForTesting();
     resetInvalidateAllUserSessionsForTesting();
   });
 
@@ -529,34 +529,45 @@ describe('Password Reset Feature Test Suite', () => {
     });
   });
 
-  describe('Email Service & Gmail API OAuth 2.0 Configuration', () => {
+  describe('Email Service & Gmail SMTP Configuration', () => {
     const originalEnv = { ...process.env };
 
     afterEach(() => {
-      _resetGmailClientForTesting();
+      _resetTransporterForTesting();
       process.env = { ...originalEnv };
     });
 
-    it('createGmailClient should throw error if OAuth credentials are missing', () => {
-      delete process.env.GMAIL_CLIENT_ID;
-      delete process.env.GMAIL_CLIENT_SECRET;
-      delete process.env.GMAIL_REFRESH_TOKEN;
+    it('createSmtpTransporter should throw error if credentials are missing', () => {
+      delete process.env.SMTP_USER;
+      delete process.env.SMTP_PASS;
       assert.throws(
-        () => createGmailClient(),
-        /GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, or GMAIL_REFRESH_TOKEN environment variable is missing/
+        () => createSmtpTransporter(),
+        /SMTP_USER or SMTP_PASS environment variable is missing/
       );
     });
 
-    it('createGmailClient should create client when OAuth credentials are provided', () => {
-      process.env.GMAIL_CLIENT_ID = 'test-client-id.apps.googleusercontent.com';
-      process.env.GMAIL_CLIENT_SECRET = 'test-client-secret';
-      process.env.GMAIL_REFRESH_TOKEN = 'test-refresh-token';
-      process.env.GMAIL_SENDER_EMAIL = 'test@gmail.com';
+    it('createSmtpTransporter should create transporter when credentials are provided', () => {
+      process.env.SMTP_USER = 'test@gmail.com';
+      process.env.SMTP_PASS = '16characterapppwd';
+      process.env.SMTP_HOST = 'smtp.gmail.com';
+      process.env.SMTP_PORT = '587';
 
-      const client = createGmailClient();
-      assert.ok(client, 'Gmail client should be created');
-      assert.equal(typeof client.sendMail, 'function');
-      assert.equal(typeof client.getAccessToken, 'function');
+      const transporter = createSmtpTransporter();
+      assert.ok(transporter, 'Transporter should be created');
+      assert.equal(typeof transporter.sendMail, 'function');
+      assert.equal(transporter.options.host, 'smtp.gmail.com');
+      assert.equal(transporter.options.port, 587);
+      assert.equal(transporter.options.secure, false, 'Port 587 should use STARTTLS (secure: false)');
+    });
+
+    it('createSmtpTransporter should use secure: true for port 465 (SSL)', () => {
+      process.env.SMTP_USER = 'test@gmail.com';
+      process.env.SMTP_PASS = '16characterapppwd';
+      process.env.SMTP_PORT = '465';
+
+      const transporter = createSmtpTransporter();
+      assert.equal(transporter.options.port, 465);
+      assert.equal(transporter.options.secure, true, 'Port 465 should use SSL (secure: true)');
     });
 
     it('sendPasswordResetEmail should format console delivery correctly in dev mode', async () => {
@@ -577,18 +588,16 @@ describe('Password Reset Feature Test Suite', () => {
       );
     });
 
-    it('sendPasswordResetEmail should send email successfully using mocked Gmail API client', async () => {
-      process.env.EMAIL_SERVICE_MODE = 'gmail';
-      process.env.GMAIL_CLIENT_ID = 'test-client-id';
-      process.env.GMAIL_CLIENT_SECRET = 'test-client-secret';
-      process.env.GMAIL_REFRESH_TOKEN = 'test-refresh-token';
-      process.env.GMAIL_SENDER_EMAIL = 'test@gmail.com';
+    it('sendPasswordResetEmail should send email successfully using mocked SMTP transporter', async () => {
+      process.env.EMAIL_SERVICE_MODE = 'smtp';
+      process.env.SMTP_USER = 'test@gmail.com';
+      process.env.SMTP_PASS = 'mockpassword';
 
       let capturedMailOptions = null;
-      _setGmailClientForTesting({
+      _setTransporterForTesting({
         sendMail: async (mailOptions) => {
           capturedMailOptions = mailOptions;
-          return { messageId: 'gmail-msg-999' };
+          return { messageId: '<test-message-id-999@gmail.com>' };
         },
       });
 
@@ -599,8 +608,8 @@ describe('Password Reset Feature Test Suite', () => {
       });
 
       assert.equal(result.success, true);
-      assert.equal(result.mode, 'gmail');
-      assert.equal(result.messageId, 'gmail-msg-999');
+      assert.equal(result.mode, 'smtp');
+      assert.equal(result.messageId, '<test-message-id-999@gmail.com>');
       assert.ok(capturedMailOptions, 'Mail options should be passed to sendMail');
       assert.equal(capturedMailOptions.to, 'user@example.com');
       assert.match(capturedMailOptions.text, /securetokenabc/);
@@ -608,15 +617,14 @@ describe('Password Reset Feature Test Suite', () => {
       assert.match(capturedMailOptions.from, /Collaborative Research Paper Explorer/);
     });
 
-    it('sendPasswordResetEmail should safely catch and return Gmail API errors without crashing', async () => {
-      process.env.EMAIL_SERVICE_MODE = 'gmail';
-      process.env.GMAIL_CLIENT_ID = 'test-client-id';
-      process.env.GMAIL_CLIENT_SECRET = 'test-client-secret';
-      process.env.GMAIL_REFRESH_TOKEN = 'test-refresh-token';
+    it('sendPasswordResetEmail should safely catch and return SMTP errors without crashing', async () => {
+      process.env.EMAIL_SERVICE_MODE = 'smtp';
+      process.env.SMTP_USER = 'test@gmail.com';
+      process.env.SMTP_PASS = 'mockpassword';
 
-      _setGmailClientForTesting({
+      _setTransporterForTesting({
         sendMail: async () => {
-          throw new Error('Gmail OAuth token refresh failed: invalid_grant');
+          throw new Error('Invalid login: 535-5.7.8 Username and Password not accepted');
         },
       });
 
@@ -627,16 +635,15 @@ describe('Password Reset Feature Test Suite', () => {
       });
 
       assert.equal(result.success, false);
-      assert.equal(result.mode, 'gmail');
-      assert.match(result.error, /invalid_grant/);
+      assert.equal(result.mode, 'smtp');
+      assert.match(result.error, /Username and Password not accepted/);
     });
 
-    it('POST /api/auth/forgot-password should return generic 200 response even when Gmail API fails', async () => {
+    it('POST /api/auth/forgot-password should return generic 200 response even when SMTP transport fails', async () => {
       forgotPasswordRateLimiter.reset();
-      process.env.EMAIL_SERVICE_MODE = 'gmail';
-      process.env.GMAIL_CLIENT_ID = 'test-client-id';
-      process.env.GMAIL_CLIENT_SECRET = 'test-client-secret';
-      process.env.GMAIL_REFRESH_TOKEN = 'test-refresh-token';
+      process.env.EMAIL_SERVICE_MODE = 'smtp';
+      process.env.SMTP_USER = 'test@gmail.com';
+      process.env.SMTP_PASS = 'mockpassword';
 
       _setFindUserByEmailForTesting(async () => ({
         id: 'mock-test-id-1234',
@@ -646,9 +653,9 @@ describe('Password Reset Feature Test Suite', () => {
       _setInvalidateResetTokensForTesting(async () => {});
       _setCreatePasswordResetTokenForTesting(async () => ({ id: 'token-uuid' }));
 
-      _setGmailClientForTesting({
+      _setTransporterForTesting({
         sendMail: async () => {
-          throw new Error('Gmail API quota exceeded');
+          throw new Error('Connection timeout to smtp.gmail.com');
         },
       });
 

@@ -327,35 +327,37 @@ export default function Login() {
         />
 
         {/* Password */}
-        <AuthInput
-          id="password"
-          name="password"
-          type={showPassword ? 'text' : 'password'}
-          label="Password"
-          placeholder="••••••••••••"
-          value={password}
-          onChange={handlePasswordChange}
-          error={fieldErrors.password}
-          iconLeft={Lock}
-          autoComplete="current-password"
-          required
-          disabled={isSubmitting || googleLoading}
-          actionRight={
-            <button
-              type="button"
-              onClick={() => setShowPassword((prev) => !prev)}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-theme-muted hover:text-theme-main hover:bg-theme-elevated transition-colors focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 cursor-pointer"
-              aria-label={showPassword ? 'Hide password' : 'Show password'}
-              tabIndex={0}
-            >
-              {showPassword ? (
-                <EyeOff className="w-4 h-4 shrink-0" />
-              ) : (
-                <Eye className="w-4 h-4 shrink-0" />
-              )}
-            </button>
-          }
-        />
+        <div className="space-y-1.5">
+          <AuthInput
+            id="password"
+            name="password"
+            type={showPassword ? 'text' : 'password'}
+            label="Password"
+            placeholder="••••••••••••"
+            value={password}
+            onChange={handlePasswordChange}
+            error={fieldErrors.password}
+            iconLeft={Lock}
+            autoComplete="current-password"
+            required
+            disabled={isSubmitting || googleLoading}
+            actionRight={
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                className="p-1 text-theme-muted hover:text-theme-main transition-colors focus:outline-none cursor-pointer"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                tabIndex={0}
+              >
+                {showPassword ? (
+                  <EyeOff className="w-4 h-4" />
+                ) : (
+                  <Eye className="w-4 h-4" />
+                )}
+              </button>
+            }
+          />
+        </div>
 
         {/* Remember Me & Forgot Password Row */}
         <div className="flex items-center justify-between text-xs pt-1">
