@@ -6,7 +6,7 @@ import pool from '../config/database.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-async function runMigrations() {
+export async function runMigrations() {
   const migrationsDir = path.resolve(__dirname, '../../migrations');
   const migrationFiles = [
     'schema.sql',
@@ -110,4 +110,10 @@ async function runMigrations() {
   }
 }
 
-runMigrations();
+const isDirectExecution =
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === path.resolve(__filename);
+
+if (isDirectExecution) {
+  runMigrations();
+}

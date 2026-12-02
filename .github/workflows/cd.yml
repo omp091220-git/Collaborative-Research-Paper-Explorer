@@ -1,0 +1,348 @@
+name: CD
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types:
+      - completed
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      target_environment:
+        description: "Target environment (staging or production)"
+        required: true
+        default: "staging"
+        type: choice
+        options:
+          - staging
+          - production
+      confirm_production:
+        description: "Type DEPLOY_PRODUCTION to authorize manual production deployment"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cd-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare-artifacts:
+    name: Prepare Frontend & Backend Artifacts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: >-
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main') ||
+      (github.event_name == 'workflow_dispatch' &&
+       github.ref == 'refs/heads/main')
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: |
+            frontend/package-lock.json
+            backend/package-lock.json
+
+      - name: Install, lint, and build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run lint
+          npm run build
+          test -f dist/index.html
+
+      - name: Upload frontend production build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Install backend dependencies and validate syntax
+        working-directory: backend
+        run: |
+          npm ci
+          node --check src/server.js
+          node --check src/app.js
+          node --check src/config/env.js
+          node --check src/config/database.js
+          node --check src/config/storage.js
+          node --check src/scripts/migrate.js
+          node --check src/scripts/migrateProduction.js
+          node --check src/scripts/productionMigrationGuard.js
+
+      - name: Package clean backend release artifact
+        working-directory: backend
+        run: |
+          tar \
+            --exclude='node_modules' \
+            --exclude='uploads' \
+            --exclude='.env' \
+            --exclude='.env.*' \
+            --exclude='*.pdf' \
+            --exclude='*.log' \
+            -czf ../backend-release.tar.gz \
+            package.json \
+            package-lock.json \
+            migrations \
+            src
+
+      - name: Upload backend release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-release
+          path: backend-release.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy-staging:
+    name: Deploy to Staging (Vercel & Render)
+    needs: prepare-artifacts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: staging
+    if: >-
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main') ||
+      (github.event_name == 'workflow_dispatch' &&
+       github.ref == 'refs/heads/main' &&
+       (inputs.target_environment == 'staging' || inputs.target_environment == 'production'))
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      RENDER_STAGING_DEPLOY_HOOK_URL: ${{ secrets.RENDER_STAGING_DEPLOY_HOOK_URL }}
+      STAGING_BACKEND_HEALTH_URL: ${{ vars.STAGING_BACKEND_HEALTH_URL }}
+      STAGING_FRONTEND_URL: ${{ vars.STAGING_FRONTEND_URL }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+
+      - name: Deploy frontend to Vercel staging (preview)
+        working-directory: frontend
+        run: |
+          if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
+            echo "Skipping Vercel staging deployment: VERCEL_TOKEN, VERCEL_ORG_ID, or VERCEL_PROJECT_ID is not configured."
+            exit 0
+          fi
+          npx --yes vercel@latest pull --yes --environment=preview --token="$VERCEL_TOKEN"
+          npx --yes vercel@latest build --token="$VERCEL_TOKEN"
+          npx --yes vercel@latest deploy --prebuilt --token="$VERCEL_TOKEN"
+
+      - name: Trigger Render staging backend deployment
+        run: |
+          if [ -z "$RENDER_STAGING_DEPLOY_HOOK_URL" ]; then
+            echo "Skipping Render staging deployment: RENDER_STAGING_DEPLOY_HOOK_URL is not configured."
+            exit 0
+          fi
+          curl -fsS -X POST "$RENDER_STAGING_DEPLOY_HOOK_URL"
+          echo "Render staging deploy hook triggered."
+
+      - name: Verify staging health endpoints
+        run: |
+          if [ -z "$STAGING_BACKEND_HEALTH_URL" ] && [ -z "$STAGING_FRONTEND_URL" ]; then
+            echo "Skipping staging health checks: STAGING_BACKEND_HEALTH_URL and STAGING_FRONTEND_URL are not configured."
+            exit 0
+          fi
+          if [ -n "$STAGING_BACKEND_HEALTH_URL" ]; then
+            for i in $(seq 1 12); do
+              if curl -fsS "$STAGING_BACKEND_HEALTH_URL" | grep -q '"status":"ok"'; then
+                echo "Staging backend health check passed."
+                break
+              fi
+              if [ "$i" -eq 12 ]; then
+                echo "Staging backend health check failed."
+                exit 1
+              fi
+              sleep 10
+            done
+          fi
+          if [ -n "$STAGING_FRONTEND_URL" ]; then
+            curl -fsS -I "$STAGING_FRONTEND_URL" >/dev/null
+            echo "Staging frontend check passed."
+          fi
+
+  migrate-production-db:
+    name: Migrate Production Database (Neon)
+    needs: [prepare-artifacts, deploy-staging]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    if: >-
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main') ||
+      (github.event_name == 'workflow_dispatch' &&
+       github.ref == 'refs/heads/main' &&
+       inputs.target_environment == 'production' &&
+       inputs.confirm_production == 'DEPLOY_PRODUCTION')
+    env:
+      PRODUCTION_DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+
+    steps:
+      - name: Check production database credentials
+        id: check_db
+        run: |
+          if [ -z "$PRODUCTION_DATABASE_URL" ]; then
+            echo "Skipping Neon production migration: PRODUCTION_DATABASE_URL secret is not configured."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout repository
+        if: steps.check_db.outputs.skip != 'true'
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Set up Node.js
+        if: steps.check_db.outputs.skip != 'true'
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install production backend dependencies
+        if: steps.check_db.outputs.skip != 'true'
+        working-directory: backend
+        run: npm ci --omit=dev
+
+      - name: Run guarded production migrations against Neon
+        if: steps.check_db.outputs.skip != 'true'
+        working-directory: backend
+        env:
+          NODE_ENV: production
+          PRODUCTION_MIGRATION_AUTHORIZED: "true"
+          DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+          JWT_SECRET: ${{ secrets.PRODUCTION_JWT_SECRET }}
+        run: npm run migrate:prod
+
+  deploy-production:
+    name: Deploy to Production (Vercel & Render)
+    needs: [prepare-artifacts, migrate-production-db]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    if: >-
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main') ||
+      (github.event_name == 'workflow_dispatch' &&
+       github.ref == 'refs/heads/main' &&
+       inputs.target_environment == 'production' &&
+       inputs.confirm_production == 'DEPLOY_PRODUCTION')
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      RENDER_PRODUCTION_DEPLOY_HOOK_URL: ${{ secrets.RENDER_PRODUCTION_DEPLOY_HOOK_URL }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+
+      - name: Deploy frontend to Vercel production
+        working-directory: frontend
+        run: |
+          if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
+            echo "Skipping Vercel production deployment: VERCEL_TOKEN, VERCEL_ORG_ID, or VERCEL_PROJECT_ID is not configured."
+            exit 0
+          fi
+          npx --yes vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN"
+          npx --yes vercel@latest build --prod --token="$VERCEL_TOKEN"
+          npx --yes vercel@latest deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+
+      - name: Trigger Render production backend deployment
+        run: |
+          if [ -z "$RENDER_PRODUCTION_DEPLOY_HOOK_URL" ]; then
+            echo "Skipping Render production deployment: RENDER_PRODUCTION_DEPLOY_HOOK_URL is not configured."
+            exit 0
+          fi
+          curl -fsS -X POST "$RENDER_PRODUCTION_DEPLOY_HOOK_URL"
+          echo "Render production deploy hook triggered."
+
+  verify-production-health:
+    name: Verify Production Health Checks
+    needs: deploy-production
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    if: >-
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main') ||
+      (github.event_name == 'workflow_dispatch' &&
+       github.ref == 'refs/heads/main' &&
+       inputs.target_environment == 'production' &&
+       inputs.confirm_production == 'DEPLOY_PRODUCTION')
+    env:
+      PRODUCTION_BACKEND_HEALTH_URL: ${{ vars.PRODUCTION_BACKEND_HEALTH_URL }}
+      PRODUCTION_FRONTEND_URL: ${{ vars.PRODUCTION_FRONTEND_URL }}
+
+    steps:
+      - name: Verify production backend and frontend endpoints
+        run: |
+          if [ -z "$PRODUCTION_BACKEND_HEALTH_URL" ] && [ -z "$PRODUCTION_FRONTEND_URL" ]; then
+            echo "Skipping production health checks: PRODUCTION_BACKEND_HEALTH_URL and PRODUCTION_FRONTEND_URL are not configured."
+            exit 0
+          fi
+          if [ -n "$PRODUCTION_BACKEND_HEALTH_URL" ]; then
+            for i in $(seq 1 18); do
+              if curl -fsS "$PRODUCTION_BACKEND_HEALTH_URL" | grep -q '"status":"ok"'; then
+                echo "Production backend health check passed."
+                break
+              fi
+              if [ "$i" -eq 18 ]; then
+                echo "Production backend health check failed."
+                exit 1
+              fi
+              sleep 10
+            done
+          fi
+          if [ -n "$PRODUCTION_FRONTEND_URL" ]; then
+            curl -fsS -I "$PRODUCTION_FRONTEND_URL" >/dev/null
+            echo "Production frontend check passed."
+          fi
