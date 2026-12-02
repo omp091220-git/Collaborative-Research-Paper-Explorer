@@ -161,8 +161,12 @@ CREATE TABLE papers (
     authors         TEXT[]       NOT NULL,
     -- Optional arXiv identifier, e.g. '2301.00001' or '2301.00001v2'.
     arxiv_id        VARCHAR(50),
-    -- Path or URL in object storage. Must never be the raw file data. [BACKEND]
+    -- Path or key in object storage. Must never be the raw file data. [BACKEND]
     file_path       TEXT         NOT NULL,
+    -- ImageKit file metadata (when stored in ImageKit cloud storage)
+    imagekit_file_id TEXT,
+    imagekit_url     TEXT,
+    storage_provider VARCHAR(32) NOT NULL DEFAULT 'local',
     -- Byte count of the PDF. 30 MiB ceiling enforced below. [BOTH]
     file_size_bytes BIGINT       NOT NULL,
     -- Must always be 'application/pdf'. [BOTH]
