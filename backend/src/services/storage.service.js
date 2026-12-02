@@ -339,10 +339,23 @@ class ImageKitStorageDriver {
         ? await toFile(bodyBuffer, fileName, { type: contentType })
         : bodyBuffer;
 
+    // Extracted assets live under uploads/assets/<paper>/<job>/<attempt>/<file>.
+    // Mirror that directory inside ImageKit so (a) identically named figures from
+    // different papers cannot overwrite each other (overwriteFile defaults to true)
+    // and (b) _normalizeImageKitFilePath(key) later resolves to the real location.
+    // PDFs keep using the configured base folder, exactly as before.
+    let targetFolder = options.folder || this.folder;
+    if (!options.folder && /^uploads\/assets\//.test(normKey)) {
+      const subDir = path.posix.dirname(normKey.slice("uploads/".length));
+      if (subDir && subDir !== ".") {
+        targetFolder = `${this.folder}/${subDir}`;
+      }
+    }
+
     const uploadParams = {
       file: fileParam,
       fileName,
-      folder: options.folder || this.folder,
+      folder: targetFolder,
       useUniqueFileName: options.useUniqueFileName ?? false,
       overwriteFile: options.overwriteFile ?? true,
       ...(options.isPrivateFile !== undefined || this.isPrivateFile

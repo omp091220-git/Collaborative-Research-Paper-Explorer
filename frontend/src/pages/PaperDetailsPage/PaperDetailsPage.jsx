@@ -30,6 +30,7 @@ import Button from '../../components/common/Button';
 import Badge from '../../components/common/Badge';
 import PaperMetadata from '../../components/papers/PaperMetadata';
 import PaperPdfViewer from '../../components/papers/PaperPdfViewer';
+import AssetSection from '../../components/AssetSection';
 import PaperSummaryModal from '../../components/papers/PaperSummaryModal';
 import PaperExportModal from '../../components/papers/PaperExportModal';
 import PaperVisibilityToggle from '../../components/papers/PaperVisibilityToggle';
@@ -678,6 +679,11 @@ export default function PaperDetailsPage() {
                 onRefresh={fetchPaperAssignments}
                 canAssign={!isStudent && (isAdmin || isResearcher)}
               />
+
+              {/* Extracted figures & tables with live processing status and retry */}
+              <div className="p-6 bg-theme-card rounded-2xl border border-theme-subtle shadow-xs">
+                <AssetSection paperId={paper.id} canManage={Boolean(_perms?.canEditPaper)} />
+              </div>
 
               {/* Sections / Extracted Text if available */}
               {paper.sections && paper.sections.length > 0 && (
