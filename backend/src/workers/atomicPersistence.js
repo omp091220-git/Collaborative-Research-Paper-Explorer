@@ -12,11 +12,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { insertAssetsBatch } from "../repositories/paperAsset.repository.js";
 import { cleanStagingDirectory } from "../utils/assetStagingManager.js";
+import { UPLOADS_DIR } from "../config/storage.js";
+import { storageService } from "../services/storage.service.js";
 
 /**
  * Default canonical base directory for permanent assets.
  */
-export const DEFAULT_CANONICAL_BASE_DIR = path.resolve(process.cwd(), "uploads/assets");
+export const DEFAULT_CANONICAL_BASE_DIR = path.resolve(UPLOADS_DIR, "assets");
 
 /**
  * Promotes a staged asset file to its permanent canonical storage path.
@@ -134,6 +136,14 @@ export async function commitExtractionJobTransaction({
       if (asset.stagedFilePath) {
         await promoteStagedAsset(asset.stagedFilePath, canonicalAbsPath);
         promotedFiles.push(canonicalAbsPath);
+
+        // Persist extracted asset to cloud storage (ImageKit/S3) when configured
+        // so serverless deployments can serve assets across stateless instances.
+        if (storageService.getProvider() !== "local") {
+          await storageService.uploadFile(canonicalAbsPath, canonicalRelPath, {
+            contentType: asset.mimeType || "image/png",
+          });
+        }
       }
 
       preparedAssets.push({

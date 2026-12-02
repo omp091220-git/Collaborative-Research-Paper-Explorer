@@ -8,6 +8,7 @@ import fs from "node:fs";
 import { pipeline } from "node:stream/promises";
 import * as paperAssetService from "../services/paperAsset.service.js";
 import { PaperAssetError } from "../services/paperAsset.service.js";
+import { storageService } from "../services/storage.service.js";
 
 /**
  * Factory to create controller handlers with injected service (for testing).
@@ -39,7 +40,7 @@ function createControllers(service) {
     async getAsset(req, res, next) {
       try {
         const { paperId, assetId } = req.params;
-        const { asset, filePath } = await service.getAssetBinary(paperId, assetId);
+        const { asset, filePath, storageKey } = await service.getAssetBinary(paperId, assetId);
         // MIME whitelist
         const allowedMimes = ["image/png", "image/jpeg", "image/webp"];
         const mime = asset.mime_type;
@@ -48,12 +49,22 @@ function createControllers(service) {
           throw err;
         }
         res.setHeader("Content-Type", mime);
-        if (asset.file_size_bytes) {
+        if (asset.file_size_bytes && filePath) {
           res.setHeader("Content-Length", asset.file_size_bytes);
         }
         res.setHeader("Cache-Control", "private, no-store");
         res.setHeader("X-Content-Type-Options", "nosniff");
-        await pipeline(fs.createReadStream(filePath), res);
+        if (filePath) {
+          await pipeline(fs.createReadStream(filePath), res);
+        } else if (storageKey) {
+          const streamRes = await storageService.getFileStream(storageKey);
+          if (!streamRes?.stream) {
+            throw new PaperAssetError("Asset file not found in cloud storage.", 404);
+          }
+          await pipeline(streamRes.stream, res);
+        } else {
+          throw new PaperAssetError("Asset file not found.", 404);
+        }
       } catch (error) {
         if (error instanceof PaperAssetError) {
           return res.status(error.statusCode).json({ error: error.message });
