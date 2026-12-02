@@ -764,11 +764,11 @@ class S3StorageDriver {
  */
 class StorageService {
   constructor(customConfig = null) {
-    this.init(customConfig || storageConfig);
+    this.init(customConfig);
   }
 
-  init() {
-    const config = getStorageConfig();
+  init(customConfig = null) {
+    const config = customConfig || getStorageConfig();
     this.provider = config.provider;
     this.uploadsDir = resolveUploadsDir();
 

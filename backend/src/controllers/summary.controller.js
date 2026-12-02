@@ -35,6 +35,11 @@ async function requestSummary(req,res,next) {
   const reserved=await repo.reserveForRequest(req.params.paperId,type,summaryModel());
   if(reserved) {
    const {lease_token:_lease,lease_until:_until,...publicJob}=reserved;
+   const isServerless = Boolean(process.env.VERCEL || process.env.VERCEL_ENV);
+   if (isServerless) {
+    await dispatch(reserved).finally(release);
+    return res.status(202).json({summary:publicJob});
+   }
    res.status(202).json({summary:publicJob});
    void dispatch(reserved).finally(release);
    return;
