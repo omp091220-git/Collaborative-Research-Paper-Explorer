@@ -115,9 +115,7 @@ jobs:
           exit 1
 
       - name: Run database migrations on isolated test database
-        env:
-          NODE_OPTIONS: "--import ./src/test/setup.js"
-        run: npm run migrate
+        run: node --import ./src/test/setup.js src/scripts/migrate.js
 
       - name: Verify applied migrations and core schema
         run: |
