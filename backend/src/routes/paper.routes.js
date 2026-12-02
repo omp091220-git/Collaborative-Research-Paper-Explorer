@@ -888,8 +888,11 @@ router.delete(
         // paper_assets table may not exist in minimal test setups
       }
 
-      // 2. Delete database record
-      await paperRepo.deletePaperById(id);
+      // 2. Delete database record (idempotent: a concurrent/double delete gets a clean 404)
+      const deletedRow = await paperRepo.deletePaperById(id);
+      if (!deletedRow) {
+        return res.status(404).json({ error: "Paper not found." });
+      }
       await paperAuditRepo.logAuditEvent({
         paperId: id,
         actorId: req.user.id,
@@ -897,16 +900,21 @@ router.delete(
         eventData: { title: paper.title },
       });
 
-      // 3. Post-commit Storage Cleanup: Delete the PDF file and extracted assets
+      // 3. Post-commit Storage Cleanup: Delete the PDF file and extracted assets.
+      // The database row is already gone, so a storage failure must not turn the
+      // response into an error - but it must not be silent either.
+      let storageCleanup = "complete";
       try {
         if (paper.file_path || paper.imagekit_file_id) {
-          await storageService.deleteFile(paper.file_path, {
+          const pdfDeleted = await storageService.deleteFile(paper.file_path, {
             fileId: paper.imagekit_file_id || null,
             url: paper.imagekit_url || null,
           });
+          if (pdfDeleted === false && paper.imagekit_file_id) storageCleanup = "partial";
         }
         if (assetPaths.length > 0) {
-          await storageService.deleteFiles(assetPaths);
+          const assetsDeleted = await storageService.deleteFiles(assetPaths);
+          if (assetsDeleted === false) storageCleanup = "partial";
         }
         // If local assets folder exists, clean it up
         const localPaperAssetDir = path.join(storageService.getUploadsDir(), "assets", id);
@@ -914,12 +922,19 @@ router.delete(
           fs.rmSync(localPaperAssetDir, { recursive: true, force: true });
         }
       } catch (cleanupErr) {
-        console.warn(`[StorageCleanup] Failed to clean up physical storage for paper ${id}:`, cleanupErr.message);
+        storageCleanup = "partial";
+        console.error(
+          `[StorageCleanup] paper=${id} physical storage cleanup failed (orphaned files may remain): ${cleanupErr.message}`
+        );
+      }
+      if (storageCleanup === "partial") {
+        console.warn(`[StorageCleanup] paper=${id} some stored files could not be removed.`);
       }
 
       return res.status(200).json({
         message: "Paper deleted successfully.",
         id,
+        storage_cleanup: storageCleanup,
       });
     } catch (error) {
       return next(error);

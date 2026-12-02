@@ -115,6 +115,7 @@ export class ExtractionSupervisor {
         }
       } catch (err) {
         if (!this.isRunning || this.isShuttingDown) break;
+        console.error(`[ExtractionSupervisor] ${this.workerId} poll/claim error: ${err.message}`);
         // Backoff on transient database or claim errors
         await this._waitForSlotOrDelay(Math.min(this.pollIntervalMs * 2, 10000));
       }
@@ -201,8 +202,9 @@ export class ExtractionSupervisor {
           canonicalBaseDir: this.canonicalBaseDir,
           gracePeriodMs: this.orphanGracePeriodMs,
         });
-      } catch {
-        // Non-fatal background maintenance error
+      } catch (err) {
+        // Non-fatal background maintenance error, but never invisible
+        console.warn(`[ExtractionSupervisor] ${this.workerId} maintenance sweep failed: ${err.message}`);
       }
     }, this.orphanRecoveryIntervalMs);
 
