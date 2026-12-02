@@ -17,7 +17,7 @@ import {
   _setUpdateUserProfileForTesting,
   _resetUpdateUserProfileForTesting,
 } from "../repositories/auth.repository.js";
-import { setTransporterForTesting, resetTransporterForTesting } from "../utils/emailService.js";
+import { setGmailClientForTesting, resetGmailClientForTesting } from "../utils/emailService.js";
 
 describe("Comprehensive End-to-End System Verification (FR-01 to FR-05 & Workflows)", () => {
   let server;
@@ -29,9 +29,9 @@ describe("Comprehensive End-to-End System Verification (FR-01 to FR-05 & Workflo
     process.env.JWT_SECRET = JWT_SECRET;
     process.env.NODE_ENV = "test";
 
-    // Set transporter mock so email send doesn't fail
-    setTransporterForTesting({
-      sendMail: async () => ({ messageId: "<e2e-test-id@domain.com>" }),
+    // Set Gmail API client mock so email send doesn't fail
+    setGmailClientForTesting({
+      sendMail: async () => ({ messageId: "e2e-gmail-msg-id" }),
     });
 
     _setCreateEmailVerificationTokenForTesting(async (t) => ({
@@ -123,7 +123,7 @@ describe("Comprehensive End-to-End System Verification (FR-01 to FR-05 & Workflo
 
   after(async () => {
     pool.query = originalQuery;
-    resetTransporterForTesting();
+    resetGmailClientForTesting();
     _resetFindUserByEmailForTesting();
     _resetCreateUserForTesting();
     _resetCreateEmailVerificationTokenForTesting();

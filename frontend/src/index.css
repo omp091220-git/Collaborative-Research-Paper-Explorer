@@ -82,44 +82,64 @@ html.dark {
 }
 
 /* ─── Base Styles ────────────────────────────────────────────────────────── */
-* {
-  border-color: var(--border-subtle);
-}
+@layer base {
+  * {
+    border-color: var(--border-subtle);
+  }
 
-html, body {
-  background-color: var(--bg-main);
-  color: var(--text-main);
-  font-family: var(--font-sans);
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  scroll-behavior: smooth;
-  margin: 0;
-  padding: 0;
-}
+  html, body {
+    background-color: var(--bg-main);
+    color: var(--text-main);
+    font-family: var(--font-sans);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scroll-behavior: smooth;
+    margin: 0;
+    padding: 0;
+  }
 
-h1, h2, h3, h4, h5, h6 {
-  font-family: var(--font-heading);
-  letter-spacing: -0.02em;
-  line-height: 1.2;
-}
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-heading);
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+  }
 
-p {
-  line-height: 1.6;
-}
+  p {
+    line-height: 1.6;
+  }
 
-:focus-visible {
-  outline: 2px solid var(--accent-primary);
-  outline-offset: 2px;
-}
+  :focus-visible {
+    outline: 2px solid var(--accent-primary);
+    outline-offset: 2px;
+  }
 
-button:focus-visible,
-a:focus-visible,
-input:focus-visible,
-textarea:focus-visible,
-select:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent-primary) 80%, white);
-  outline-offset: 2px;
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--accent-primary) 80%, white);
+    outline-offset: 2px;
+  }
+
+  /* ─── Form Inputs Contrast ───────────────────────────────────────────────── */
+  input, textarea, select {
+    color: var(--text-main);
+    background-color: var(--bg-card);
+    border-color: var(--border-subtle);
+  }
+
+  /* Prevent browser-native password reveal/clear icons from overlapping custom toggles */
+  input::-ms-reveal,
+  input::-ms-clear {
+    display: none;
+  }
+
+  ::placeholder {
+    color: var(--text-muted) !important;
+    opacity: 1 !important;
+  }
 }
 
 /* ─── Premium Scrollbar ──────────────────────────────────────────────────── */
@@ -143,18 +163,6 @@ html:not(.dark) ::-webkit-scrollbar-thumb {
 
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(139, 92, 246, 0.4);
-}
-
-/* ─── Form Inputs Contrast ───────────────────────────────────────────────── */
-input, textarea, select {
-  color: var(--text-main);
-  background-color: var(--bg-card);
-  border-color: var(--border-subtle);
-}
-
-::placeholder {
-  color: var(--text-muted) !important;
-  opacity: 1 !important;
 }
 
 /* ─── Design Utilities ───────────────────────────────────────────────────── */
