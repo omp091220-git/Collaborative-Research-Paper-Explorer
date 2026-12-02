@@ -70,6 +70,8 @@ jobs:
           node --check src/services/paperAsset.service.js
           node --check src/controllers/paper.controller.js
           node --check src/controllers/auth.controller.js
+          node --check src/utils/emailService.js
+          node --check api/index.js
           node --check src/routes/paper.routes.js
           node --check src/routes/auth.routes.js
           node --check src/scripts/migrateStorage.js
@@ -91,4 +93,5 @@ jobs:
             src/test/authorize.test.js \
             src/test/rateLimiter.test.js \
             src/test/validation.test.js \
+            src/test/gmailEmailService.test.js \
             src/test/testDatabaseSafety.test.js
