@@ -83,6 +83,7 @@ function createControllers(service) {
       try {
         const { paperId } = req.params;
         const result = await service.getExtractionStatus(paperId);
+        res.setHeader("Cache-Control", "no-store");
         return res.status(200).json(result);
       } catch (error) {
         if (error instanceof PaperAssetError) {
