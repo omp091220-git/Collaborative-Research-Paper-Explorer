@@ -25,6 +25,10 @@ export function normalizeStorageKey(inputPath) {
   const uploadsDir = resolveUploadsDir();
   let normalized = inputPath.replace(/\\/g, "/");
 
+  if (normalized.split("/").includes("..")) {
+    throw new Error("Invalid storage key: path traversal is not allowed.");
+  }
+
   // If absolute path within uploadsDir, make relative
   const normUploadsDir = uploadsDir.replace(/\\/g, "/");
   if (normalized.startsWith(normUploadsDir)) {
@@ -91,7 +95,12 @@ class LocalStorageDriver {
     const normKey = normalizeStorageKey(key);
     // Remove "uploads/" prefix to resolve within uploadsDir
     const subPath = normKey.replace(/^uploads\/?/, "");
-    return path.resolve(this.uploadsDir, subPath);
+    const baseDir = path.resolve(this.uploadsDir);
+    const resolved = path.resolve(baseDir, subPath);
+    if (resolved !== baseDir && !resolved.startsWith(baseDir + path.sep)) {
+      throw new Error("Invalid storage key: path escapes uploads directory.");
+    }
+    return resolved;
   }
 
   async uploadFile(options, explicitKey = null) {
@@ -754,8 +763,8 @@ class S3StorageDriver {
  * Storage Service Factory & Facade
  */
 class StorageService {
-  constructor() {
-    this.init();
+  constructor(customConfig = null) {
+    this.init(customConfig || storageConfig);
   }
 
   init() {

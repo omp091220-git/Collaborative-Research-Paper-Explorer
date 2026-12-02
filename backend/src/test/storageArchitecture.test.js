@@ -12,7 +12,7 @@ import {
   StorageService,
   normalizeStorageKey,
 } from "../services/storage.service.js";
-import { UPLOADS_DIR, storageConfig } from "../config/storage.js";
+import { UPLOADS_DIR, storageConfig, buildStorageConfig, validateStorageConfig } from "../config/storage.js";
 import app from "../app.js";
 import pool from "../config/database.js";
 
@@ -47,6 +47,11 @@ describe("Production Storage Architecture Suite", () => {
       assert.equal(normalizeStorageKey("/uploads/sample.pdf"), "uploads/sample.pdf");
       assert.equal(normalizeStorageKey("uploads\\sub\\paper.pdf"), "uploads/sub/paper.pdf");
       assert.equal(normalizeStorageKey("assets/fig1.png"), "uploads/assets/fig1.png");
+    });
+
+    it("should reject path traversal segments", () => {
+      assert.throws(() => normalizeStorageKey("../../etc/passwd"), /path traversal/i);
+      assert.throws(() => normalizeStorageKey("uploads/../../secret.pdf"), /path traversal/i);
     });
   });
 
@@ -196,6 +201,58 @@ describe("Production Storage Architecture Suite", () => {
       assert.equal(deleted, true);
       assert.equal(mockCommandsCalled[0].constructor.name, "DeleteObjectCommand");
       assert.equal(mockCommandsCalled[0].input.Key, "uploads/papers/cloud-paper.pdf");
+    });
+
+    it("should fail clearly when STORAGE_PROVIDER=s3 is missing bucket, credentials, or has invalid config", () => {
+      assert.throws(
+        () =>
+          new StorageService(
+            buildStorageConfig({
+              STORAGE_PROVIDER: "s3",
+              S3_BUCKET: "",
+              S3_ACCESS_KEY_ID: "",
+              S3_SECRET_ACCESS_KEY: "",
+            })
+          ),
+        /missing required environment variable\(s\): S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY/
+      );
+
+      assert.throws(
+        () =>
+          validateStorageConfig(
+            buildStorageConfig({
+              STORAGE_PROVIDER: "s3",
+              S3_BUCKET: "test-bucket",
+              S3_ACCESS_KEY_ID: "key",
+              S3_SECRET_ACCESS_KEY: "",
+            })
+          ),
+        /S3_SECRET_ACCESS_KEY/
+      );
+
+      assert.throws(
+        () =>
+          validateStorageConfig(
+            buildStorageConfig({
+              STORAGE_PROVIDER: "s3",
+              S3_BUCKET: "test-bucket",
+              S3_ACCESS_KEY_ID: "key",
+              S3_SECRET_ACCESS_KEY: "secret",
+              S3_ENDPOINT: "not-a-valid-url",
+            })
+          ),
+        /Invalid S3_ENDPOINT URL/
+      );
+
+      assert.throws(
+        () =>
+          validateStorageConfig(
+            buildStorageConfig({
+              STORAGE_PROVIDER: "azure",
+            })
+          ),
+        /Unsupported STORAGE_PROVIDER/
+      );
     });
   });
 
