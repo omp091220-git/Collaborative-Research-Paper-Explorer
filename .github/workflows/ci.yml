@@ -96,8 +96,6 @@ jobs:
           node --check src/services/paperAsset.service.js
           node --check src/controllers/paper.controller.js
           node --check src/controllers/auth.controller.js
-          node --check src/utils/emailService.js
-          node --check api/index.js
           node --check src/routes/paper.routes.js
           node --check src/routes/auth.routes.js
           node --check src/scripts/migrate.js
@@ -144,6 +142,5 @@ jobs:
           }
           EOF
 
-      # Runs all backend tests under src/test/*.test.js (including gmailEmailService.test.js)
       - name: Run full backend test suite
         run: npm test

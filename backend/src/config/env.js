@@ -54,16 +54,6 @@ export const env = {
       "openid email profile",
   },
 
-  // FR-01, FR-03: Email delivery via Gmail API (OAuth 2.0)
-  email: {
-    mode: (process.env.EMAIL_SERVICE_MODE || "").trim().toLowerCase(),
-    gmailClientId: process.env.GMAIL_CLIENT_ID || "",
-    gmailClientSecret: process.env.GMAIL_CLIENT_SECRET || "",
-    gmailRefreshToken: process.env.GMAIL_REFRESH_TOKEN || "",
-    senderEmail: process.env.GMAIL_SENDER_EMAIL || "",
-    from: process.env.GMAIL_FROM || "",
-  },
-
   // FR-04: Session expiration & idle inactivity tracking
   session: {
     inactivityTimeoutMs:

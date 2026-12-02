@@ -229,7 +229,7 @@ The project uses the following technologies:
 | Database | PostgreSQL | Storing application data |
 | Authentication | JWT | Managing authenticated requests |
 | Password Security | bcryptjs | Password hashing |
-| Email Services | Gmail API (OAuth 2.0) | Transactional email delivery |
+| Email Services | Nodemailer | Email communication |
 | Authentication Integration | OAuth / OIDC | Institutional authentication |
 | API Architecture | REST APIs | Frontend-backend communication |
 | Testing | Node.js Test Runner, Supertest, Playwright / Chromium | Backend/API tests and automated desktop/mobile browser checks |
@@ -421,7 +421,7 @@ Make sure you have installed the following software:
 Optional services:
 
 - Redis for queue monitoring.
-- Gmail API OAuth 2.0 credentials for email delivery.
+- SMTP credentials for email delivery.
 - Google OAuth credentials for institutional SSO.
 - External AI service credentials where required.
 
@@ -568,14 +568,14 @@ LOGIN_RATE_LIMIT_MAX_ATTEMPTS=5
 FORGOT_PASSWORD_RATE_LIMIT_WINDOW_MS=900000
 FORGOT_PASSWORD_RATE_LIMIT_MAX_ATTEMPTS=5
 
-# Email Configuration (Gmail API via OAuth 2.0)
+# Email Configuration
 EMAIL_SERVICE_MODE=console
 
-GMAIL_CLIENT_ID=
-GMAIL_CLIENT_SECRET=
-GMAIL_REFRESH_TOKEN=
-GMAIL_SENDER_EMAIL=
-GMAIL_FROM="Collaborative Research Paper Explorer" <no-reply@university.edu>
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=
+SMTP_PASS=
+SMTP_FROM="Collaborative Research Paper Explorer" <no-reply@university.edu>
 
 # System Administrator Monitoring
 STORAGE_QUOTA_MB=1024
@@ -598,7 +598,7 @@ EXPOSE_DEV_RESET_TOKEN=false
 
 - Replace `YOUR_PASSWORD` with your actual PostgreSQL password.
 - Use a strong, randomly generated JWT secret.
-- Configure Gmail API OAuth 2.0 credentials (`GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`, and `EMAIL_SERVICE_MODE=gmail`) if email delivery is required. Keep all OAuth credentials strictly in the backend environment (never expose them in `frontend/` or `VITE_*` variables).
+- Configure SMTP credentials if email delivery is required.
 - Configure OAuth credentials if institutional SSO is required.
 - Redis configuration is optional unless Redis monitoring is enabled.
 - Additional configuration may be necessary for specific external integrations.
@@ -608,32 +608,6 @@ EXPOSE_DEV_RESET_TOKEN=false
 - Set `TEST_DATABASE_URL` to a separate disposable local database when running tests, as described below.
 
 **Security Warning:** Never upload your `.env` file, passwords, API keys, or other confidential credentials to GitHub.
-
-### Configuring Gmail API with OAuth 2.0 (Local & Vercel Production)
-
-The backend sends verification and password-reset emails over HTTPS using the **Gmail API (`users.messages.send`)** instead of SMTP sockets, making it fully compatible with **Vercel serverless functions**.
-
-1. **Create or select a Google Cloud project:**
-   - Open [Google Cloud Console](https://console.cloud.google.com/) and create or select a project.
-2. **Enable the Gmail API:**
-   - Go to **APIs & Services → Library**, search for **Gmail API**, and click **Enable**.
-3. **Configure the OAuth consent screen:**
-   - Go to **APIs & Services → OAuth consent screen**.
-   - Choose **External** (or **Internal** for Google Workspace), fill in the app name and support/developer email, and add the scope `https://www.googleapis.com/auth/gmail.send`.
-   - If the app is in **Testing** mode, add your sender Gmail account under **Test users** (or publish to Production when ready, noting Google's testing-mode refresh tokens expire after 7 days unless published).
-4. **Create OAuth 2.0 credentials:**
-   - Go to **APIs & Services → Credentials → Create Credentials → OAuth client ID**.
-   - Select **Web application**.
-   - Under **Authorized redirect URIs**, add `https://developers.google.com/oauthplayground` (if using OAuth 2.0 Playground to obtain a refresh token).
-   - Copy the **Client ID** (`GMAIL_CLIENT_ID`) and **Client Secret** (`GMAIL_CLIENT_SECRET`).
-5. **Generate a Refresh Token (`GMAIL_REFRESH_TOKEN`):**
-   - Open [Google OAuth 2.0 Playground](https://developers.google.com/oauthplayground).
-   - Click the gear icon (**OAuth 2.0 configuration**), check **Use your own OAuth credentials**, and enter your `GMAIL_CLIENT_ID` and `GMAIL_CLIENT_SECRET`.
-   - In Step 1, select or enter scope `https://www.googleapis.com/auth/gmail.send` and click **Authorize APIs** using the Gmail account that will send emails.
-   - In Step 2, click **Exchange authorization code for tokens** and copy the `refresh_token`.
-6. **Set environment variables (Local & Vercel):**
-   - Local (`backend/.env`): set `EMAIL_SERVICE_MODE=gmail`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`, `GMAIL_SENDER_EMAIL`, and `GMAIL_FROM`.
-   - Vercel: open your backend Vercel project → **Settings → Environment Variables**, add the same variables for **Production** (and **Preview** if needed), and redeploy. The backend includes `backend/api/index.js` and `backend/vercel.json` to run the Express app as a Vercel serverless function; access tokens are refreshed automatically in memory via HTTPS without local disk state.
 
 ---
 
