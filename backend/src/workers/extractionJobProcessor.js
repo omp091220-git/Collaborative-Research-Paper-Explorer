@@ -28,6 +28,7 @@ import { pipeline } from "node:stream/promises";
 import { UPLOADS_DIR } from "../config/storage.js";
 import { withRetry, isTransientError } from "../utils/retry.js";
 import { executeExtraction } from "./extractionWorkerThread.js";
+import { isValidPdf } from "../utils/pdfValidator.js";
 
 // Resolve __dirname for ESM
 const __filename = fileURLToPath(import.meta.url);
@@ -185,10 +186,24 @@ export async function processExtractionJob({
               url: job.paper_imagekit_url || null,
               fileId: job.paper_imagekit_file_id || null,
             });
-            if (!streamRes?.stream) return false; // definitively missing
-            // Stream to disk instead of buffering the whole PDF in memory.
-            await pipeline(streamRes.stream, fs.createWriteStream(tempCloudPdfPath));
-            return true;
+            if (streamRes?.stream) {
+              // Stream to disk instead of buffering the whole PDF in memory.
+              await pipeline(streamRes.stream, fs.createWriteStream(tempCloudPdfPath));
+              return true;
+            }
+            if (job.paper_imagekit_url && /^https?:\/\//i.test(job.paper_imagekit_url)) {
+              const directRes = await fetch(job.paper_imagekit_url, {
+                signal: AbortSignal.timeout(30_000),
+              });
+              if (directRes.status === 404) return false;
+              if (!directRes.ok) {
+                throw new Error(`Direct PDF URL fetch failed with status ${directRes.status}.`);
+              }
+              const buf = Buffer.from(await directRes.arrayBuffer());
+              await fs.promises.writeFile(tempCloudPdfPath, buf);
+              return true;
+            }
+            return false; // definitively missing
           },
           {
             attempts: 3,
@@ -209,7 +224,16 @@ export async function processExtractionJob({
         err.cause = cloudFetchErr;
         throw err;
       }
-      if (found) pdfPath = tempCloudPdfPath;
+      if (found) {
+        const validPdf = await isValidPdf(tempCloudPdfPath);
+        if (!validPdf) {
+          const err = new Error("Retrieved file from storage is not a valid PDF.");
+          err.code = "INVALID_PDF_CONTENT";
+          err.retryable = false;
+          throw err;
+        }
+        pdfPath = tempCloudPdfPath;
+      }
     }
     if (!fs.existsSync(pdfPath)) {
       const err = new Error("The source PDF could not be found in storage. It may have been deleted.");
