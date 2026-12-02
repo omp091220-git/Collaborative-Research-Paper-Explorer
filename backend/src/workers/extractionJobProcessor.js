@@ -24,6 +24,7 @@ import { releaseJobForRetry, failJob } from "../repositories/extractionJob.repos
 import { cleanStagingDirectory } from "../utils/assetStagingManager.js";
 import { DEFAULT_RENDER_SCALE } from "../utils/regionCropper.js";
 import { fileURLToPath } from "node:url";
+import { UPLOADS_DIR } from "../config/storage.js";
 
 // Resolve __dirname for ESM
 const __filename = fileURLToPath(import.meta.url);
@@ -32,9 +33,9 @@ const __dirname = path.dirname(__filename);
 // Repository root: three levels up from backend/src/workers -> backend -> repo root
 const REPO_ROOT = path.resolve(__dirname, "../../..");
 
-// Repository-root-based directory defaults
-export const DEFAULT_STAGING_BASE_DIR = path.resolve(REPO_ROOT, "uploads/assets/.staging");
-export const DEFAULT_CANONICAL_BASE_DIR = path.resolve(REPO_ROOT, "uploads/assets");
+// Directory defaults (uses os.tmpdir() in serverless environments via UPLOADS_DIR)
+export const DEFAULT_STAGING_BASE_DIR = path.resolve(UPLOADS_DIR, "assets/.staging");
+export const DEFAULT_CANONICAL_BASE_DIR = path.resolve(UPLOADS_DIR, "assets");
 
 // Default worker script resolved relative to this file's directory
 const DEFAULT_WORKER_SCRIPT = path.resolve(__dirname, "extractionWorkerThread.js");

@@ -148,6 +148,49 @@ export async function claimNextJob(client, { workerId, leaseDurationSeconds = 45
 }
 
 /**
+ * Claims the next eligible extraction job for a specific paper atomically.
+ * Used in serverless runtimes where no background supervisor loop is running.
+ */
+export async function claimJobForPaper(client, { paperId, workerId, leaseDurationSeconds = 45 }) {
+  const db = client || pool;
+  const newLeaseToken = crypto.randomUUID();
+
+  const query = `
+    WITH candidate AS (
+      SELECT id AS candidate_id
+      FROM paper_extraction_jobs
+      WHERE paper_id = $4
+        AND (
+          (status = 'pending' AND attempts < max_attempts)
+          OR (status = 'processing' AND lease_expires_at < NOW() AND attempts < max_attempts)
+        )
+      ORDER BY created_at DESC
+      LIMIT 1
+      FOR UPDATE SKIP LOCKED
+    ),
+    updated AS (
+      UPDATE paper_extraction_jobs
+      SET status = 'processing',
+          attempts = attempts + 1,
+          lease_token = $1,
+          locked_by = $2,
+          lease_expires_at = CURRENT_TIMESTAMP + ($3 || ' seconds')::interval,
+          started_at = COALESCE(started_at, CURRENT_TIMESTAMP),
+          updated_at = CURRENT_TIMESTAMP
+      FROM candidate
+      WHERE paper_extraction_jobs.id = candidate.candidate_id
+      RETURNING ${JOB_SELECT_COLS}
+    )
+    SELECT u.*, p.file_path AS paper_file_path, p.imagekit_file_id AS paper_imagekit_file_id, p.imagekit_url AS paper_imagekit_url
+    FROM updated u
+    JOIN papers p ON p.id = u.paper_id
+  `;
+
+  const result = await db.query(query, [newLeaseToken, workerId, leaseDurationSeconds, paperId]);
+  return result.rows[0] ?? null;
+}
+
+/**
  * Retrieves the relative file_path for a paper from the papers table.
  *
  * @param {string} paperId

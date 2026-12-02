@@ -27,6 +27,29 @@ export function __setRepositories({ extractionJobRepo: ejRepo, paperAssetRepo: p
 
 import { isValidUUID } from "../middleware/paperAccess.js";
 import { UPLOADS_DIR } from "../config/storage.js";
+import { processExtractionJob } from "../workers/extractionJobProcessor.js";
+import { storageService } from "./storage.service.js";
+
+const isServerlessRuntime = () => Boolean(process.env.VERCEL || process.env.VERCEL_ENV);
+
+async function runServerlessExtractionIfPending(paperId) {
+  if (!isServerlessRuntime()) return null;
+
+  const claimedJob = await extractionJobRepo.claimJobForPaper(null, {
+    paperId,
+    workerId: `vercel-${process.pid}`,
+    leaseDurationSeconds: 55,
+  });
+  if (!claimedJob) return null;
+
+  try {
+    await processExtractionJob({ job: claimedJob });
+  } catch (err) {
+    console.error("[PaperAssetService] Serverless extraction failed:", err.message);
+  }
+
+  return extractionJobRepo.findLatestJobByPaperId(paperId);
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -102,13 +125,26 @@ export async function getExtractionStatus(paperId) {
     throw new PaperAssetError("Invalid paper ID format. Must be a valid UUID.", 400);
   }
 
-  const latestJob = await extractionJobRepo.findLatestJobByPaperId(paperId);
+  let latestJob = await extractionJobRepo.findLatestJobByPaperId(paperId);
   if (!latestJob) {
     return {
       status: "not_extracted",
       message: "No extraction has been initiated for this paper.",
       job: null,
     };
+  }
+
+  // In serverless runtimes (Vercel), no background supervisor loop is running,
+  // so execute pending/expired extraction jobs inline on status check.
+  if (
+    isServerlessRuntime() &&
+    (latestJob.status === "pending" ||
+      (latestJob.status === "processing" &&
+        latestJob.lease_expires_at &&
+        new Date(latestJob.lease_expires_at) < new Date()))
+  ) {
+    const updatedJob = await runServerlessExtractionIfPending(paperId);
+    if (updatedJob) latestJob = updatedJob;
   }
 
   // Map internal status to public API status
@@ -131,8 +167,12 @@ export async function requestExtraction(paperId) {
   }
 
   // First, look for any existing job (including completed/failed)
-  const latestJob = await extractionJobRepo.findLatestJobByPaperId(paperId);
+  let latestJob = await extractionJobRepo.findLatestJobByPaperId(paperId);
   if (latestJob) {
+    if (isServerlessRuntime() && latestJob.status === "pending") {
+      const updatedJob = await runServerlessExtractionIfPending(paperId);
+      if (updatedJob) latestJob = updatedJob;
+    }
     // Return the existing job – map pending to queued for public view
     const publicStatus = latestJob.status === "pending" ? "queued" : latestJob.status;
     return { job: sanitizeJob({ ...latestJob, status: publicStatus }), alreadyExists: true };
@@ -140,11 +180,16 @@ export async function requestExtraction(paperId) {
 
   // No job exists – attempt to create a new one
   try {
-    const job = await extractionJobRepo.createExtractionJob(null, {
+    let job = await extractionJobRepo.createExtractionJob(null, {
       paperId,
       maxAttempts: 3,
     });
-    return { job: sanitizeJob(job), alreadyExists: false };
+    if (isServerlessRuntime()) {
+      const updatedJob = await runServerlessExtractionIfPending(paperId);
+      if (updatedJob) job = updatedJob;
+    }
+    const publicStatus = job.status === "pending" ? "queued" : job.status;
+    return { job: sanitizeJob({ ...job, status: publicStatus }), alreadyExists: false };
   } catch (error) {
     // Handle race condition where another request created the job first
     if (
@@ -180,8 +225,15 @@ export async function getAssetBinary(paperId, assetId) {
     throw new PaperAssetError("Asset not found.", 404);
   }
 
-  const filePath = resolveAssetFilePath(asset);
-  return { asset, filePath };
+  try {
+    const filePath = resolveAssetFilePath(asset);
+    return { asset, filePath, storageKey: asset.file_path };
+  } catch (err) {
+    if (err instanceof PaperAssetError && err.statusCode === 404 && storageService.getProvider() !== "local") {
+      return { asset, filePath: null, storageKey: asset.file_path };
+    }
+    throw err;
+  }
 }
 
 /**
