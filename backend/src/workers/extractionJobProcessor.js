@@ -25,6 +25,7 @@ import { cleanStagingDirectory } from "../utils/assetStagingManager.js";
 import { DEFAULT_RENDER_SCALE } from "../utils/regionCropper.js";
 import { fileURLToPath } from "node:url";
 import { UPLOADS_DIR } from "../config/storage.js";
+import { executeExtraction } from "./extractionWorkerThread.js";
 
 // Resolve __dirname for ESM
 const __filename = fileURLToPath(import.meta.url);
@@ -203,6 +204,30 @@ export async function processExtractionJob({
     }, maxJobDurationMs);
     if (timeoutTimer.unref) timeoutTimer.unref();
 
+    const isServerlessInline =
+      Boolean(process.env.VERCEL || process.env.VERCEL_ENV) &&
+      workerScriptPath === DEFAULT_WORKER_SCRIPT;
+
+    let extractionResult;
+    if (isServerlessInline) {
+      // Run extraction inline in serverless environments so @vercel/nft bundles
+      // extractionWorkerThread.js, pdfjs-dist, and @napi-rs/canvas via static import.
+      const cancellationRef = { isCancelled: false };
+      registerCancelHandler(() => {
+        isCancelled = true;
+        cancellationRef.isCancelled = true;
+      });
+      extractionResult = await executeExtraction({
+        jobId: job.id,
+        attemptId,
+        paperId: job.paper_id,
+        pdfPath,
+        stagingBaseDir,
+        renderScale,
+        onProgress,
+        cancellationRef,
+      });
+    } else {
     // 4. Spawn Worker Thread with clean execArgv
     worker = new Worker(workerScriptPath, { execArgv: [] });
 
@@ -213,7 +238,7 @@ export async function processExtractionJob({
     }
 
     // 5. Await extraction completion from Worker Thread
-    const extractionResult = await new Promise((resolve, reject) => {
+    extractionResult = await new Promise((resolve, reject) => {
       let settled = false;
 
       const safeResolve = (val) => {
@@ -285,6 +310,7 @@ export async function processExtractionJob({
         },
       });
     });
+    }
 
     if (timeoutTimer) {
       clearTimeout(timeoutTimer);
