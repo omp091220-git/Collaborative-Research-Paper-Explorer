@@ -77,10 +77,12 @@ router.post(
   resetPassword
 );
 
-// Institutional SSO endpoints
+// Google OAuth & SSO endpoints
 router.get("/sso/config", getSsoConfig);
 router.get("/sso/login", initiateSso);
 router.get("/sso/google", initiateSso);
+router.get("/google", initiateSso);
+router.get("/google/login", initiateSso);
 router.get("/sso/callback", ssoCallbackRateLimiter, handleSsoCallback);
 router.get("/google/callback", ssoCallbackRateLimiter, handleSsoCallback);
 

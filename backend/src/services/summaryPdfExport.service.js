@@ -1,3 +1,4 @@
+
 import pool from '../config/database.js';
 import { buildSummaryPdfBuffer } from '../utils/summaryPdfBuilder.js';
 
@@ -8,22 +9,26 @@ import { buildSummaryPdfBuffer } from '../utils/summaryPdfBuilder.js';
 export const exportPaperSummaryPdf = async (paperId, client = pool) => {
   // 1. Fetch paper details
   const paperRes = await client.query(
-    `SELECT id, title, abstract, authors, arxiv_id, uploaded_at 
-     FROM papers 
+    `SELECT id, title, abstract, authors, arxiv_id, uploaded_at
+     FROM papers
      WHERE id = $1`,
     [paperId]
   );
 
   if (paperRes.rows.length === 0) {
-    const error = new Error('PAPER_NOT_FOUND: The specified research paper does not exist.');
+    const error = new Error(
+      'PAPER_NOT_FOUND: The specified research paper does not exist.'
+    );
     error.statusCode = 404;
     throw error;
   }
+
   const paper = paperRes.rows[0];
 
-  // 2. Fetch AI summary from paper_summaries table
+  // 2. Fetch AI summary using the actual FR-08 database column
   const summaryRes = await client.query(
-    `SELECT summary_text, key_findings, model_name, summary_type, created_at
+    `SELECT summary_text, key_findings, structured_sections,
+            model_name, summary_type, created_at
      FROM paper_summaries
      WHERE paper_id = $1
      ORDER BY created_at DESC
@@ -31,11 +36,38 @@ export const exportPaperSummaryPdf = async (paperId, client = pool) => {
     [paperId]
   );
 
-  // If formal AI summary is not yet generated, check if abstract can serve as fallback,
-  // or return clear 422 failure as mandated by FR-36 failure handling
-  let summaryText = summaryRes.rows[0]?.summary_text;
-  let keyFindings = summaryRes.rows[0]?.key_findings || [];
+  const row = summaryRes.rows[0];
 
+  let summaryText = row?.summary_text;
+  const keyFindings = row?.key_findings || [];
+
+  // 3. Use FR-08 structured sections when summary_text is empty
+  const structuredSections = row?.structured_sections;
+
+  if (
+    (!summaryText || !summaryText.trim()) &&
+    Array.isArray(structuredSections) &&
+    structuredSections.length > 0
+  ) {
+    summaryText = structuredSections
+      .map((sec) => {
+        const heading = sec?.heading || 'Section';
+        const content = sec?.text || '';
+
+        const refs =
+          Array.isArray(sec?.sources) && sec.sources.length > 0
+            ? ` [Sources: ${sec.sources
+                .map((source) => `p.${source.page}`)
+                .filter((page) => page !== 'p.undefined')
+                .join(', ')}]`
+            : '';
+
+        return `${heading}: ${content}${refs}`;
+      })
+      .join('\n\n');
+  }
+
+  // 4. Fallback when no AI summary is available
   if (!summaryText || !summaryText.trim()) {
     if (paper.abstract && paper.abstract.trim()) {
       summaryText = `[Preliminary Abstract Summary]\n${paper.abstract.trim()}`;
@@ -48,12 +80,13 @@ export const exportPaperSummaryPdf = async (paperId, client = pool) => {
     }
   }
 
-  // 3. Fetch preserved citations for this paper (backward & forward citations)
+  // 5. Fetch preserved citations for this paper
   let citations = [];
+
   try {
     const citationsRes = await client.query(
-      `SELECT 
-         p.title, p.authors, p.arxiv_id, 
+      `SELECT
+         p.title, p.authors, p.arxiv_id,
          EXTRACT(YEAR FROM p.uploaded_at)::int AS publication_year
        FROM citations c
        JOIN papers p ON c.cited_paper_id = p.id
@@ -61,18 +94,21 @@ export const exportPaperSummaryPdf = async (paperId, client = pool) => {
        LIMIT 25`,
       [paperId]
     );
+
     citations = citationsRes.rows;
   } catch {
-    // If citations table is not populated for this paper, preserve empty array safely
+    // Preserve empty citations if the citation query is unavailable.
     citations = [];
   }
 
-  // 4. Build PDF buffer safely
+  // 6. Build PDF buffer safely
   try {
     const pdfBuffer = buildSummaryPdfBuffer({
       paperTitle: paper.title,
       authors: paper.authors,
-      publicationYear: paper.uploaded_at ? new Date(paper.uploaded_at).getFullYear() : null,
+      publicationYear: paper.uploaded_at
+        ? new Date(paper.uploaded_at).getFullYear()
+        : null,
       abstract: paper.abstract,
       summaryText,
       keyFindings,
@@ -84,16 +120,22 @@ export const exportPaperSummaryPdf = async (paperId, client = pool) => {
     });
 
     if (!pdfBuffer || pdfBuffer.length === 0) {
-      throw new Error('PDF_BUFFER_EMPTY: PDF generation engine produced an empty buffer.');
+      throw new Error(
+        'PDF_BUFFER_EMPTY: PDF generation engine produced an empty buffer.'
+      );
     }
 
     return {
       pdfBuffer,
-      filename: `${paper.title.replace(/[^a-zA-Z0-9_-]/g, '_').substring(0, 40)}_summary.pdf`,
+      filename: `${paper.title
+        .replace(/[^a-zA-Z0-9_-]/g, '_')
+        .substring(0, 40)}_summary.pdf`,
       contentLength: pdfBuffer.length,
     };
   } catch (genError) {
-    const error = new Error(`PDF_GENERATION_FAILED: ${genError.message}`);
+    const error = new Error(
+      `PDF_GENERATION_FAILED: ${genError.message}`
+    );
     error.statusCode = 500;
     throw error;
   }

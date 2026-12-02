@@ -416,6 +416,7 @@ export const linkSsoIdentityToUser = async ({
   provider,
   providerSubjectId,
   email,
+  pictureUrl = null,
 }) => {
   const result = await pool.query(
     `INSERT INTO sso_identities
@@ -426,6 +427,17 @@ export const linkSsoIdentityToUser = async ({
      RETURNING id, user_id, provider, provider_subject_id, email`,
     [userId, provider, providerSubjectId, email]
   );
+
+  if (pictureUrl) {
+    try {
+      await pool.query(
+        `UPDATE users SET avatar_url = $1 WHERE id = $2 AND (avatar_url IS NULL OR avatar_url = '')`,
+        [pictureUrl, userId]
+      );
+    } catch {
+      // Column may not exist yet if migration is pending review
+    }
+  }
 
   return result.rows[0];
 };
@@ -439,6 +451,7 @@ export const createSsoUserWithIdentity = async ({
   provider,
   providerSubjectId,
   passwordHash,
+  avatarUrl = null,
 }) => {
   const client = await pool.connect();
 
@@ -463,6 +476,18 @@ export const createSsoUserWithIdentity = async ({
       ]
     );
     const user = userRes.rows[0];
+
+    if (avatarUrl) {
+      try {
+        await client.query(
+          `UPDATE users SET avatar_url = $1 WHERE id = $2`,
+          [avatarUrl, user.id]
+        );
+        user.avatar_url = avatarUrl;
+      } catch {
+        user.avatar_url = avatarUrl;
+      }
+    }
 
     await client.query(
       `INSERT INTO sso_identities

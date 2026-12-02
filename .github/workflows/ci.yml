@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - new
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  frontend:
+    name: Frontend Lint & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Build frontend
+        run: npm run build
+
+  backend:
+    name: Backend Syntax & Unit Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm ci
+
+      - name: Run backend syntax checks
+        run: |
+          node --check src/server.js
+          node --check src/app.js
+          node --check src/config/env.js
+          node --check src/config/database.js
+          node --check src/config/storage.js
+          node --check src/services/storage.service.js
+          node --check src/services/storageMonitor.service.js
+          node --check src/services/paperAsset.service.js
+          node --check src/controllers/paper.controller.js
+          node --check src/controllers/auth.controller.js
+          node --check src/routes/paper.routes.js
+          node --check src/routes/auth.routes.js
+          node --check src/scripts/migrateStorage.js
+
+      # NOTE: Full `npm test` (via src/test/setup.js) enforces TEST_DATABASE_URL
+      # against an isolated PostgreSQL instance and is intentionally omitted here
+      # when no isolated test database is provisioned.
+      - name: Run backend unit tests (DB-independent & mocked)
+        env:
+          NODE_ENV: test
+          JWT_SECRET: ci-test-jwt-secret-must-be-at-least-32-characters
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ci_unused
+        run: |
+          node --test \
+            src/test/storageArchitecture.test.js \
+            src/test/authMiddleware.test.js \
+            src/test/googleOAuth.test.js \
+            src/test/sso.test.js \
+            src/test/authorize.test.js \
+            src/test/rateLimiter.test.js \
+            src/test/validation.test.js \
+            src/test/testDatabaseSafety.test.js

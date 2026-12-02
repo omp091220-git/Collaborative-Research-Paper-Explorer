@@ -18,6 +18,8 @@ import {
   ChevronRight,
   FolderArchive,
   KeyRound,
+  GraduationCap,
+  Globe,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useLibrary } from '../../context/LibraryContext';
@@ -55,7 +57,9 @@ export default function Sidebar({ isOpen, onClose, collapsed, onCollapsedChange 
 
   const studentNavigation = [
     { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
+    { name: 'My & shared posts', href: '/posts', icon: FileText },
     { name: 'Explore Papers', href: '/explore', icon: Compass },
+    { name: 'Public Feed', href: '/feed', icon: Globe },
     {
       name: 'My Library',
       href: '/library',
@@ -75,6 +79,7 @@ export default function Sidebar({ isOpen, onClose, collapsed, onCollapsedChange 
 
   const researcherNavigation = [
     { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
+    { name: 'My & shared posts', href: '/posts', icon: FileText },
     { name: 'Explore Papers', href: '/explore', icon: Compass },
     { name: 'My Papers', href: '/my-papers', icon: FolderArchive },
     { name: 'Access Requests', href: '/access-requests', icon: KeyRound },
@@ -92,6 +97,7 @@ export default function Sidebar({ isOpen, onClose, collapsed, onCollapsedChange 
     },
     { name: 'Collaborations', href: '/collaborations', icon: Users2 },
     { name: 'Discussions', href: '/discussions', icon: MessageSquare },
+    { name: 'Researchers', href: '/researchers', icon: GraduationCap },
     { name: 'Topic Taxonomy', href: '/taxonomy', icon: FolderTree },
     { name: 'Paper Tagging', href: '/tagging', icon: Tag },
   ];

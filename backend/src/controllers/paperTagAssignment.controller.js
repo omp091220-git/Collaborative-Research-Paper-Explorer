@@ -5,6 +5,10 @@
 
 import * as service from '../services/paperTagAssignment.service.js';
 import { AssignmentError } from '../services/paperTagAssignment.service.js';
+import {
+  suggestTagsForPaper,
+  AiTagSuggestionError,
+} from '../services/aiTagSuggestion.service.js';
 import { checkPaperAccess } from '../services/paperPermission.service.js';
 import {
   validateCreateAssignment,
@@ -21,7 +25,7 @@ import {
  * @param {Function} next
  */
 const handleError = (error, res, next) => {
-  if (error instanceof AssignmentError) {
+  if (error instanceof AssignmentError || error instanceof AiTagSuggestionError) {
     return res.status(error.statusCode).json({ error: error.message });
   }
   return next(error);
@@ -298,6 +302,47 @@ export const syncPaperTags = async (req, res, next) => {
       tagIds: tag_ids,
       userId: req.user.id,
       userRole: req.user.role,
+    });
+
+    return res.status(200).json(result);
+  } catch (error) {
+    return handleError(error, res, next);
+  }
+};
+
+// ---------------------------------------------------------------------------
+// POST /api/paper-tags/paper/:paperId/suggest (FR-22)
+// ---------------------------------------------------------------------------
+/**
+ * Analyzes paper title, abstract, keywords, and extracted content to suggest
+ * matching existing hierarchical tags. Suggestions are ephemeral and NOT saved.
+ *
+ * Authorization: RESEARCHER or SYSTEM_ADMIN with ANNOTATE+ access on the paper.
+ */
+export const suggestPaperTags = async (req, res, next) => {
+  try {
+    const paramError = validateUUIDParam(req.params.paperId, 'paperId');
+    if (paramError) {
+      return res.status(400).json({ error: paramError });
+    }
+
+    const access = await checkPaperAccess(req.params.paperId, req.user, 'ANNOTATE');
+    if (!access.allowed) {
+      if (access.reason === 'not_found') {
+        return res.status(404).json({ error: 'Paper not found.' });
+      }
+      return res.status(403).json({
+        error: 'You do not have permission to generate tag suggestions for this paper.',
+      });
+    }
+
+    const { keywords = null, content = null, limit = 8 } = req.body ?? {};
+    const result = await suggestTagsForPaper({
+      paperId: req.params.paperId,
+      paper: access.paper,
+      keywords,
+      content,
+      limit: req.query?.limit ?? limit,
     });
 
     return res.status(200).json(result);

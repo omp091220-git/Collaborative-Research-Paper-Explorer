@@ -207,17 +207,45 @@ export const getSsoConfig = (req, res) => {
 };
 
 export const initiateSso = (req, res, next) => {
+  const frontendUrl = (
+    process.env.FRONTEND_URL || "http://localhost:5173"
+  ).replace(/\/+$/, "");
+
+  const returnTo = req.query.from === "register" ? "/register" : "/login";
+
   try {
     const { authUrl, state, nonce, codeVerifier } =
       generateSsoAuthorizationUrl();
 
-    // Store state, nonce, and PKCE verifier in secure HTTP-only cookie
-    const sessionData = JSON.stringify({ state, nonce, codeVerifier });
+    // Store state, nonce, PKCE verifier, and origin return path in secure HTTP-only cookie
+    const sessionData = JSON.stringify({ state, nonce, codeVerifier, returnTo });
     res.cookie("sso_session", sessionData, ssoCookieOptions);
+
+    if (
+      req.query.format === "json" ||
+      req.headers.accept?.includes("application/json")
+    ) {
+      return res.status(200).json({ authUrl });
+    }
 
     return res.redirect(authUrl);
   } catch (error) {
-    return next(error);
+    if (
+      req.query.format === "json" ||
+      req.headers.accept?.includes("application/json")
+    ) {
+      return res.status(error.statusCode || 500).json({
+        error: error.message || "Google authentication is not configured.",
+      });
+    }
+
+    const friendlyError =
+      error.message ||
+      "Google authentication is not configured on this server. Please configure GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in backend/.env.";
+
+    return res.redirect(
+      `${frontendUrl}${returnTo}?error=${encodeURIComponent(friendlyError)}`
+    );
   }
 };
 
@@ -226,17 +254,10 @@ export const handleSsoCallback = async (req, res) => {
     process.env.FRONTEND_URL || "http://localhost:5173"
   ).replace(/\/+$/, "");
 
+  let returnTo = "/login";
+
   try {
     const { code, state, error: providerError } = req.query;
-
-    if (providerError) {
-      res.clearCookie("sso_session", ssoCookieOptions);
-      return res.redirect(
-        `${frontendUrl}/login?error=${encodeURIComponent(
-          "Single sign-on cancelled or failed: " + providerError
-        )}`
-      );
-    }
 
     let sessionState = null;
     let sessionNonce = null;
@@ -248,9 +269,22 @@ export const handleSsoCallback = async (req, res) => {
         sessionState = parsed.state;
         sessionNonce = parsed.nonce;
         sessionCodeVerifier = parsed.codeVerifier;
+        if (parsed.returnTo) returnTo = parsed.returnTo;
       } catch {
         // invalid cookie json
       }
+    }
+
+    if (providerError) {
+      res.clearCookie("sso_session", ssoCookieOptions);
+      const message =
+        providerError === "access_denied"
+          ? "Google sign-in was cancelled (access_denied)."
+          : `Google authentication failed: ${providerError}`;
+
+      return res.redirect(
+        `${frontendUrl}${returnTo}?error=${encodeURIComponent(message)}`
+      );
     }
 
     const { token } = await handleSsoCallbackService({
@@ -271,8 +305,8 @@ export const handleSsoCallback = async (req, res) => {
   } catch (error) {
     res.clearCookie("sso_session", ssoCookieOptions);
     return res.redirect(
-      `${frontendUrl}/login?error=${encodeURIComponent(
-        error.message || "SSO authentication failed."
+      `${frontendUrl}${returnTo}?error=${encodeURIComponent(
+        error.message || "Google authentication failed. Please try again."
       )}`
     );
   }

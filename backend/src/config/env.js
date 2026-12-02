@@ -31,18 +31,27 @@ export const env = {
     .map((domain) => domain.trim().toLowerCase())
     .filter(Boolean),
 
-  // Institutional OIDC / Google Workspace SSO settings
+  // Google OAuth 2.0 / Institutional OIDC SSO settings
   sso: {
     enabled: Boolean(
-      process.env.OIDC_CLIENT_ID && process.env.OIDC_CLIENT_SECRET
+      (process.env.GOOGLE_CLIENT_ID || process.env.OIDC_CLIENT_ID) &&
+      (process.env.GOOGLE_CLIENT_SECRET || process.env.OIDC_CLIENT_SECRET)
     ),
-    issuer: process.env.OIDC_ISSUER || "https://accounts.google.com",
-    clientId: process.env.OIDC_CLIENT_ID || "",
-    clientSecret: process.env.OIDC_CLIENT_SECRET || "",
+    issuer:
+      process.env.GOOGLE_ISSUER ||
+      process.env.OIDC_ISSUER ||
+      "https://accounts.google.com",
+    clientId: process.env.GOOGLE_CLIENT_ID || process.env.OIDC_CLIENT_ID || "",
+    clientSecret:
+      process.env.GOOGLE_CLIENT_SECRET || process.env.OIDC_CLIENT_SECRET || "",
     redirectUri:
+      process.env.GOOGLE_CALLBACK_URL ||
       process.env.OIDC_REDIRECT_URI ||
-      `${(process.env.BACKEND_URL || "http://localhost:5000").replace(/\/+$/, "")}/api/auth/sso/callback`,
-    scopes: process.env.OIDC_SCOPES || "openid email profile",
+      `${(process.env.BACKEND_URL || "http://localhost:5000").replace(/\/+$/, "")}/api/auth/google/callback`,
+    scopes:
+      process.env.GOOGLE_SCOPES ||
+      process.env.OIDC_SCOPES ||
+      "openid email profile",
   },
 
   // FR-04: Session expiration & idle inactivity tracking

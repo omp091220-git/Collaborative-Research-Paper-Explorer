@@ -15,6 +15,14 @@ const ForgotPasswordPage = lazy(() => import('../pages/ForgotPasswordPage/Forgot
 const ResetPasswordPage = lazy(() => import('../pages/ResetPasswordPage/ResetPasswordPage'));
 const VerifyEmailPage = lazy(() => import('../pages/VerifyEmailPage/VerifyEmailPage'));
 
+const PublicFeedLayout = lazy(() => import('../pages/PublicFeedPage/PublicFeedLayout'));
+const PublicFeedPage = lazy(() => import('../pages/PublicFeedPage/PublicFeedPage'));
+const PublicPostPage = lazy(() => import('../pages/PublicFeedPage/PublicPostPage'));
+const SharedPostPage = lazy(() => import('../pages/SharedPostPage/SharedPostPage'));
+
+const MyPostsPage = lazy(() => import('../pages/PrivatePostsPage/MyPostsPage'));
+const PrivatePostPage = lazy(() => import('../pages/PrivatePostsPage/PrivatePostPage'));
+
 const DashboardPage = lazy(() => import('../pages/DashboardPage/DashboardPage'));
 const ExplorePapersPage = lazy(() => import('../pages/ExplorePapersPage/ExplorePapersPage'));
 const MyPapersPage = lazy(() => import('../pages/MyPapersPage/MyPapersPage'));
@@ -28,6 +36,8 @@ const TopicTaxonomyPage = lazy(() => import('../pages/TopicTaxonomyPage/TopicTax
 const PaperTaggingPage = lazy(() => import('../pages/PaperTaggingPage/PaperTaggingPage'));
 const ProfilePage = lazy(() => import('../pages/ProfilePage/ProfilePage'));
 const SettingsPage = lazy(() => import('../pages/SettingsPage/SettingsPage'));
+const ResearcherSearchPage = lazy(() => import('../pages/ResearcherSearchPage/ResearcherSearchPage'));
+const ResearcherProfilePage = lazy(() => import('../pages/ResearcherProfilePage/ResearcherProfilePage'));
 const AdminMonitoringPage = lazy(() => import('../pages/AdminMonitoringPage/AdminMonitoringPage'));
 const NotFoundPage = lazy(() => import('../pages/NotFoundPage/NotFoundPage'));
 
@@ -62,6 +72,15 @@ export default function AppRoutes() {
             <Route path="/reset-password" element={<ResetPasswordPage />} />
             <Route path="/verify-email" element={<VerifyEmailPage />} />
 
+            <Route element={<PublicFeedLayout />}>
+              <Route path="/feed" element={<PublicFeedPage />} />
+              <Route path="/feed/:postId" element={<PublicPostPage />} />
+            </Route>
+
+            {/* FR-29: Shared Post Link Resolution */}
+            <Route path="/share/posts/:token" element={<SharedPostPage />} />
+            <Route path="/posts/share/:token" element={<SharedPostPage />} />
+
             {/* Authenticated Workspace Routes */}
             <Route
               element={
@@ -71,6 +90,8 @@ export default function AppRoutes() {
               }
             >
               <Route path="/dashboard" element={<DashboardPage />} />
+              <Route path="/posts" element={<MyPostsPage />} />
+              <Route path="/posts/:postId" element={<PrivatePostPage />} />
               <Route path="/explore" element={<ExplorePapersPage />} />
               <Route path="/my-papers" element={<MyPapersPage />} />
               <Route path="/access-requests" element={<AccessRequestsPage />} />
@@ -86,6 +107,8 @@ export default function AppRoutes() {
               <Route path="/paper-tags" element={<Navigate to="/tagging" replace />} />
               <Route path="/profile" element={<ProfilePage />} />
               <Route path="/settings" element={<SettingsPage />} />
+              <Route path="/researchers" element={<ResearcherSearchPage />} />
+              <Route path="/researchers/:id" element={<ResearcherProfilePage />} />
 
               {/* Admin Protected Routes */}
               <Route

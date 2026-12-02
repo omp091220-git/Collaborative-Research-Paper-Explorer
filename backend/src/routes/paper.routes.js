@@ -55,6 +55,7 @@ import {
   getPaperById,
   uploadPaper,
   importPaper,
+  checkPaperDuplicates,
 } from "../controllers/paper.controller.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -140,6 +141,10 @@ const drainBody = (req, res, next) => {
 // =============================================================================
 // ROUTES
 // =============================================================================
+
+// ─── POST /api/papers/check-duplicates ────────────────────────────────────────
+// FR-40: Non-destructive duplicate check before upload or arXiv import
+router.post("/check-duplicates", authenticateToken, checkPaperDuplicates);
 
 // ─── GET /api/papers/my ───────────────────────────────────────────────────────
 // Returns all papers uploaded by the logged-in user with dashboard statistics

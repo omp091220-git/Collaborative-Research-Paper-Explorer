@@ -73,6 +73,19 @@ export const paperTagsService = {
     });
     return res.data;
   },
+
+  /**
+   * FR-22: Generate ephemeral AI tag suggestions from existing hierarchical tags
+   * POST /api/paper-tags/paper/:paperId/suggest
+   * Body: { keywords?: string[]|string, content?: string, limit?: number }
+   */
+  async suggestTagsForPaper(paperId, payload = {}) {
+    const res = await api.post(
+      `/paper-tags/paper/${encodeURIComponent(paperId)}/suggest`,
+      payload
+    );
+    return res.data;
+  },
 };
 
 export default paperTagsService;

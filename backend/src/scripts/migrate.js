@@ -7,7 +7,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 async function runMigrations() {
-  const migrationsDir = path.resolve(__dirname, '../../../database');
+  const migrationsDir = path.resolve(__dirname, '../../migrations');
   const migrationFiles = [
     'schema.sql',
     '20261017_email_verification.sql',
@@ -26,6 +26,7 @@ async function runMigrations() {
     '20261027_citations.sql',
     '20261027_paper_sections_and_recommendations.sql',
     '20261106_paper_assets_and_extraction_jobs.sql',
+    '20261114_tag_suggestions_and_private_tags.sql',
     '20261108_direct_messaging.sql',
     '20261113_external_publications.sql',
     '20261114_group_membership.sql',
@@ -34,6 +35,12 @@ async function runMigrations() {
     '20261116_structured_summaries.sql',
     '20261117_legacy_annotation_and_tag_audit.sql',
     '20261118_paper_ownership_visibility_access.sql',
+    '20261118_account_type_and_posts.sql',
+    '20261123_post_sharing.sql',
+    '20261123_fr41_publication_verification.sql',
+    '20261130_google_avatar.sql',
+    '20261202_post_likes.sql',
+    '20261202_post_comments.sql',
   ];
   // Optionally run only one explicitly selected migration.
   const onlyIndex = process.argv.indexOf('--only');
