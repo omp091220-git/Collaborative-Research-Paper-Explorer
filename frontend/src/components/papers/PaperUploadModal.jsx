@@ -121,8 +121,13 @@ export default function PaperUploadModal({ isOpen, onClose, onPaperUploaded, onS
     setUploadProgress(0);
 
     try {
-      const res = await papersService.uploadPaper(formData, (progressEvent) => {
-        const percent = Math.round((progressEvent.loaded * 100) / progressEvent.total);
+      const res = await papersService.uploadPaper(formData, (progressOrEvent) => {
+        const percent =
+          typeof progressOrEvent === 'number'
+            ? progressOrEvent
+            : progressOrEvent?.total
+              ? Math.round((progressOrEvent.loaded * 100) / progressOrEvent.total)
+              : 0;
         setUploadProgress(percent);
       });
 

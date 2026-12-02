@@ -19,6 +19,10 @@ import {
   Users,
   Clock,
   Ban,
+  Download,
+  Copy,
+  Trash2,
+  Pencil,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { usePaperPermissions } from '../../hooks/usePaperPermissions';
@@ -28,6 +32,8 @@ import papersService from '../../services/papers.service';
 import accessRequestsService from '../../services/accessRequests.service';
 import Button from '../../components/common/Button';
 import Badge from '../../components/common/Badge';
+import Modal from '../../components/common/Modal';
+import ConfirmationDialog from '../../components/common/ConfirmationDialog';
 import PaperMetadata from '../../components/papers/PaperMetadata';
 import PaperPdfViewer from '../../components/papers/PaperPdfViewer';
 import AssetSection from '../../components/AssetSection';
@@ -68,6 +74,19 @@ export default function PaperDetailsPage() {
   const [paperAssignments, setPaperAssignments] = useState([]);
   const [loadingAssignments, setLoadingAssignments] = useState(false);
   const [tagTree, setTagTree] = useState([]);
+
+  // Paper CRUD modals & actions (Delete, Edit Metadata)
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deletingPaper, setDeletingPaper] = useState(false);
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editForm, setEditForm] = useState({
+    title: '',
+    authors: '',
+    abstract: '',
+    doi: '',
+    publication_year: '',
+  });
 
   const fetchPaperAssignments = useCallback(async () => {
     if (!id) return;
@@ -340,6 +359,111 @@ export default function PaperDetailsPage() {
     });
   };
 
+  const handleCopyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      addToast({
+        type: 'success',
+        title: 'Link Copied',
+        message: 'Paper link copied to clipboard.',
+      });
+    } catch {
+      addToast({
+        type: 'error',
+        title: 'Copy Failed',
+        message: 'Could not copy link to clipboard.',
+      });
+    }
+  };
+
+  const handleDownloadPdf = () => {
+    const pdfHref = `/api/papers/${paper.id}/pdf?download=1`;
+    const link = document.createElement('a');
+    link.href = pdfHref;
+    link.download = `${(paper.title || 'paper').replace(/[^a-z0-9_-]/gi, '_')}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const openEditModal = () => {
+    setEditForm({
+      title: paper.title || '',
+      authors: Array.isArray(paper.authors) ? paper.authors.join(', ') : (paper.authors || ''),
+      abstract: paper.abstract || '',
+      doi: paper.doi || '',
+      publication_year: paper.publication_year ? String(paper.publication_year) : '',
+    });
+    setEditModalOpen(true);
+  };
+
+  const handleSaveEdit = async (e) => {
+    e.preventDefault();
+    if (savingEdit) return;
+    const trimmedTitle = editForm.title.trim();
+    const authorList = editForm.authors
+      .split(',')
+      .map((a) => a.trim())
+      .filter(Boolean);
+
+    if (!trimmedTitle) {
+      addToast({ type: 'error', title: 'Validation Error', message: 'Paper title cannot be blank.' });
+      return;
+    }
+    if (authorList.length === 0) {
+      addToast({ type: 'error', title: 'Validation Error', message: 'At least one author is required.' });
+      return;
+    }
+
+    setSavingEdit(true);
+    try {
+      const payload = {
+        title: trimmedTitle,
+        authors: authorList,
+        abstract: editForm.abstract.trim() || null,
+        doi: editForm.doi.trim() || null,
+        publication_year: editForm.publication_year.trim() ? Number(editForm.publication_year.trim()) : null,
+      };
+      const res = await papersService.updatePaper(paper.id, payload);
+      if (res?.paper) {
+        setPaper((prev) => ({ ...prev, ...res.paper }));
+      }
+      setEditModalOpen(false);
+      addToast({ type: 'success', title: 'Metadata Updated', message: 'Paper details saved successfully.' });
+    } catch (err) {
+      addToast({
+        type: 'error',
+        title: 'Update Failed',
+        message: err.response?.data?.error || 'Could not update paper metadata.',
+      });
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleDeletePaper = async () => {
+    if (deletingPaper) return;
+    setDeletingPaper(true);
+    try {
+      await papersService.deletePaper(paper.id);
+      addToast({
+        type: 'success',
+        title: 'Paper Deleted',
+        message: `"${paper.title}" has been permanently deleted.`,
+      });
+      setDeleteDialogOpen(false);
+      navigate('/my-papers', { replace: true });
+    } catch (err) {
+      addToast({
+        type: 'error',
+        title: 'Delete Failed',
+        message: err.response?.data?.error || 'Could not delete paper.',
+      });
+    } finally {
+      setDeletingPaper(false);
+    }
+  };
+
   const tabs = [
     { id: 'overview', label: 'Overview & Abstract', icon: BookOpen },
     { id: 'pdf', label: 'PDF Document Viewer', icon: FileText },
@@ -379,7 +503,7 @@ export default function PaperDetailsPage() {
           <CollaboratorsModal
             isOpen={collaboratorsOpen}
             onClose={() => setCollaboratorsOpen(false)}
-            paperId={paper.id}
+            paper={paper}
           />
         )}
       </div>
@@ -445,6 +569,54 @@ export default function PaperDetailsPage() {
             <Lightbulb className="w-4 h-4 text-amber-500" />
             <span>Recommendations</span>
           </Button>
+
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleDownloadPdf}
+            className="gap-1.5"
+            title="Download PDF"
+          >
+            <Download className="w-4 h-4" />
+            <span className="hidden sm:inline">Download PDF</span>
+          </Button>
+
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleCopyLink}
+            className="gap-1.5"
+            title="Copy paper link"
+          >
+            <Copy className="w-4 h-4" />
+            <span className="hidden sm:inline">Copy Link</span>
+          </Button>
+
+          {paper.permissions?.canManage && (
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={openEditModal}
+                className="gap-1.5"
+                title="Edit paper metadata"
+              >
+                <Pencil className="w-4 h-4" />
+                <span>Edit</span>
+              </Button>
+
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={() => setDeleteDialogOpen(true)}
+                className="gap-1.5"
+                title="Delete paper"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>Delete</span>
+              </Button>
+            </>
+          )}
         </div>
       </div>
 
@@ -459,7 +631,7 @@ export default function PaperDetailsPage() {
             <div>
               <div className="flex items-center gap-1.5 flex-wrap">
                 <span className="text-xs font-bold text-theme-main">
-                  Owner: {paper.owner_name || 'Dr. Shyam Ramani'}
+                  Owner: {paper.owner_name || 'Researcher'}
                 </span>
                 {paper.is_owner && (
                   <span className="text-[10px] font-bold px-1.5 py-0.5 bg-purple-500/20 text-purple-300 rounded-md border border-purple-500/30">
@@ -933,6 +1105,123 @@ export default function PaperDetailsPage() {
           }}
         />
       )}
+      {/* Edit Metadata Modal */}
+      <Modal
+        isOpen={editModalOpen}
+        onClose={() => !savingEdit && setEditModalOpen(false)}
+        title="Edit Paper Metadata"
+        description="Update title, authors, abstract, DOI, or publication year."
+        maxWidth="max-w-lg"
+        footer={
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setEditModalOpen(false)}
+              disabled={savingEdit}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="edit-paper-metadata-form"
+              variant="primary"
+              size="sm"
+              loading={savingEdit}
+            >
+              Save Changes
+            </Button>
+          </>
+        }
+      >
+        <form id="edit-paper-metadata-form" onSubmit={handleSaveEdit} className="space-y-4">
+          <div>
+            <label htmlFor="edit-paper-title" className="block text-xs font-semibold text-theme-secondary mb-1">
+              Title <span className="text-rose-400">*</span>
+            </label>
+            <input
+              id="edit-paper-title"
+              type="text"
+              required
+              value={editForm.title}
+              onChange={(e) => setEditForm((f) => ({ ...f, title: e.target.value }))}
+              className="w-full px-3 py-2 text-sm rounded-xl bg-theme-elevated border border-theme-subtle text-theme-main focus:outline-none focus:border-violet-500"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="edit-paper-authors" className="block text-xs font-semibold text-theme-secondary mb-1">
+              Authors (comma-separated) <span className="text-rose-400">*</span>
+            </label>
+            <input
+              id="edit-paper-authors"
+              type="text"
+              required
+              value={editForm.authors}
+              onChange={(e) => setEditForm((f) => ({ ...f, authors: e.target.value }))}
+              className="w-full px-3 py-2 text-sm rounded-xl bg-theme-elevated border border-theme-subtle text-theme-main focus:outline-none focus:border-violet-500"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="edit-paper-doi" className="block text-xs font-semibold text-theme-secondary mb-1">
+                DOI
+              </label>
+              <input
+                id="edit-paper-doi"
+                type="text"
+                value={editForm.doi}
+                onChange={(e) => setEditForm((f) => ({ ...f, doi: e.target.value }))}
+                placeholder="e.g. 10.1000/xyz123"
+                className="w-full px-3 py-2 text-sm rounded-xl bg-theme-elevated border border-theme-subtle text-theme-main focus:outline-none focus:border-violet-500"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="edit-paper-year" className="block text-xs font-semibold text-theme-secondary mb-1">
+                Publication Year
+              </label>
+              <input
+                id="edit-paper-year"
+                type="number"
+                min={1400}
+                max={new Date().getFullYear() + 1}
+                value={editForm.publication_year}
+                onChange={(e) => setEditForm((f) => ({ ...f, publication_year: e.target.value }))}
+                placeholder="e.g. 2025"
+                className="w-full px-3 py-2 text-sm rounded-xl bg-theme-elevated border border-theme-subtle text-theme-main focus:outline-none focus:border-violet-500"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="edit-paper-abstract" className="block text-xs font-semibold text-theme-secondary mb-1">
+              Abstract
+            </label>
+            <textarea
+              id="edit-paper-abstract"
+              rows={4}
+              value={editForm.abstract}
+              onChange={(e) => setEditForm((f) => ({ ...f, abstract: e.target.value }))}
+              className="w-full px-3 py-2 text-sm rounded-xl bg-theme-elevated border border-theme-subtle text-theme-main focus:outline-none focus:border-violet-500 resize-y"
+            />
+          </div>
+        </form>
+      </Modal>
+
+      {/* Delete Paper Confirmation */}
+      <ConfirmationDialog
+        isOpen={deleteDialogOpen}
+        onClose={() => !deletingPaper && setDeleteDialogOpen(false)}
+        onConfirm={handleDeletePaper}
+        title="Delete Research Paper?"
+        message={`Are you sure you want to permanently delete "${paper.title}"? This will remove the paper, its PDF file, extracted assets, collaborator permissions, and annotations.`}
+        confirmLabel="Confirm Delete"
+        cancelLabel="Cancel"
+        variant="danger"
+        loading={deletingPaper}
+      />
     </div>
   );
 }
