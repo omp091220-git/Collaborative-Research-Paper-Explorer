@@ -485,11 +485,11 @@ describe("Comprehensive End-to-End System Verification (FR-01 to FR-05 & Workflo
       assert.equal(res.status, 403);
     });
 
-    it("RESEARCHER cannot delete annotations (403)", async () => {
-      const researcherToken = createToken(ROLES.RESEARCHER, "researcher-user");
+    it("RESEARCHER cannot delete another user's annotations (403)", async () => {
+      const otherResearcherToken = createToken(ROLES.RESEARCHER, "other-researcher");
       const res = await fetch(`${baseUrl}/api/annotations/11111111-1111-4111-8111-111111111111`, {
         method: "DELETE",
-        headers: { Authorization: `Bearer ${researcherToken}` },
+        headers: { Authorization: `Bearer ${otherResearcherToken}` },
       });
       assert.equal(res.status, 403);
     });

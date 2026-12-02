@@ -1,20 +1,10 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { useSearchParams, Link, useNavigate } from 'react-router-dom';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   FilePlus,
   BookOpen,
   FolderTree,
-  Search,
-  ExternalLink,
-  ChevronRight,
-  User,
-  Calendar,
   Tag,
-  ArrowRight,
-  FileText,
-  MapPin,
-  Sparkles,
-  Layers,
   Loader2,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -29,21 +19,18 @@ import PaperSummaryModal from '../../components/papers/PaperSummaryModal';
 import PaperUploadModal from '../../components/papers/PaperUploadModal';
 import EmptyState from '../../components/common/EmptyState';
 import ErrorState from '../../components/common/ErrorState';
-import ErrorBoundary from '../../components/common/ErrorBoundary';
 import Badge from '../../components/common/Badge';
 import Button from '../../components/common/Button';
 import {
   LoadingSkeletonGrid,
   LoadingSkeletonList,
 } from '../../components/common/LoadingSkeleton';
-import { formatDate } from '../../utils/formatters';
 
 const EXPLORE_BATCH_SIZE = 12;
 
 export default function ExplorePapersPage() {
   const { isAdmin, hasPermission } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
-  const navigate = useNavigate();
 
   // Read URL query parameters
   const validTabs = ['papers', 'topics'];
@@ -79,7 +66,7 @@ export default function ExplorePapersPage() {
   const [error, setError] = useState(null);
 
   // Taxonomy & Topics state
-  const [tagTree, setTagTree] = useState([]);
+  const [, setTagTree] = useState([]);
   const [flatTags, setFlatTags] = useState([]);
   const [activeTopicForExplorer, setActiveTopicForExplorer] = useState(null);
 
@@ -169,8 +156,8 @@ export default function ExplorePapersPage() {
         };
         walk(tree || []);
         setFlatTags(flat);
-        if (flat.length > 0 && !activeTopicForExplorer) {
-          setActiveTopicForExplorer(flat[0]);
+        if (flat.length > 0) {
+          setActiveTopicForExplorer((prev) => prev || flat[0]);
         }
       })
       .catch((err) => console.warn('Failed to load taxonomy tree:', err));

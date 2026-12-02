@@ -22,7 +22,7 @@ export default function AnnotationTagSection({
   const { addToast } = useToast();
   const [activeAnnotationIdForPicker, setActiveAnnotationIdForPicker] = useState(null);
   const [assignmentToDelete, setAssignmentToDelete] = useState(null);
-  const [assigning, setAssigning] = useState(false);
+  const [, setAssigning] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [actionError, setActionError] = useState(null);
 

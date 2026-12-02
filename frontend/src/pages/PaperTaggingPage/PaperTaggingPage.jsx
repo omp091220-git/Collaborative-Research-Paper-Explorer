@@ -10,7 +10,6 @@ import {
   User,
   CheckCircle2,
   AlertCircle,
-  Tag,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import papersService from '../../services/papers.service';

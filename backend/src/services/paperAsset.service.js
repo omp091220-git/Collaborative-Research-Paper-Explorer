@@ -26,13 +26,14 @@ export function __setRepositories({ extractionJobRepo: ejRepo, paperAssetRepo: p
 }
 
 import { isValidUUID } from "../middleware/paperAccess.js";
+import { UPLOADS_DIR } from "../config/storage.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 // Project root and base directory for assets storage
 const PROJECT_ROOT = path.resolve(__dirname, "../../..");
-const ASSETS_BASE_DIR = path.resolve(PROJECT_ROOT, "uploads/assets");
+const ASSETS_BASE_DIR = path.resolve(UPLOADS_DIR, "assets");
 
 /**
  * Custom error class with HTTP status code support.
@@ -191,8 +192,19 @@ export function resolveAssetFilePath(asset) {
     throw new PaperAssetError("Invalid asset record: file path missing.", 500);
   }
 
-  // Normalise paths against project root
-  const candidatePath = path.resolve(PROJECT_ROOT, asset.file_path);
+  // Normalise paths against UPLOADS_DIR (with legacy PROJECT_ROOT fallback)
+  let candidatePath;
+  if (path.isAbsolute(asset.file_path)) {
+    candidatePath = asset.file_path;
+  } else if (asset.file_path.startsWith("uploads/assets/") || asset.file_path.startsWith("uploads/")) {
+    const sub = asset.file_path.replace(/^uploads\//, "");
+    const candidateUploads = path.resolve(UPLOADS_DIR, sub);
+    candidatePath = fs.existsSync(candidateUploads)
+      ? candidateUploads
+      : path.resolve(PROJECT_ROOT, asset.file_path);
+  } else {
+    candidatePath = path.resolve(UPLOADS_DIR, asset.file_path);
+  }
 
   // File must exist on disk
   if (!fs.existsSync(candidatePath)) {

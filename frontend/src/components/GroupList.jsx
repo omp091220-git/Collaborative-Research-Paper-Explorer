@@ -75,7 +75,7 @@ export default function GroupList() {
     setDetailsError(null);
   };
 
-  const handleGroupCreated = (newGroup) => {
+  const handleGroupCreated = () => {
     // Refresh group list and optionally switch to 'my' tab
     fetchGroups();
   };

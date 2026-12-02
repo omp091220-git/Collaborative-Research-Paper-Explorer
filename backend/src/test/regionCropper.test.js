@@ -299,6 +299,10 @@ describe("regionCropper — Real Sample PDF Regression Tests", () => {
       return;
     }
     const doc = await pdfjs.getDocument(NARBI_SAMPLE_PATH).promise;
+    if (doc.numPages < 11) {
+      t.skip("Optional multi-page local Narbi PDF (11+ pages) is not present; generated raster PDF tests run above.");
+      return;
+    }
     const page11 = await doc.getPage(11);
     // Chart bounds on page 11
     const bounds = { minX: 91, minY: 467, maxX: 512, maxY: 678 };

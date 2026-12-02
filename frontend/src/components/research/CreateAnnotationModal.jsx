@@ -4,14 +4,8 @@ import Button from '../common/Button';
 import {
   Tag,
   Edit3,
-  MessageSquare,
   Quote,
-  Check,
   Eye,
-  Bold,
-  Italic,
-  Code,
-  List,
   HelpCircle,
   Sparkles,
 } from 'lucide-react';
@@ -23,7 +17,7 @@ export default function CreateAnnotationModal({
   selectionData = null,
   annotationToEdit = null,
   onSave,
-  tagTree = [],
+  tagTree: _tagTree = [],
   allTags = [],
   activePage = 1,
   loading = false,

@@ -5,7 +5,7 @@ import { useToast } from '../../context/ToastContext';
 import PageHeader from '../../components/layout/PageHeader';
 import Button from '../../components/common/Button';
 import Badge from '../../components/common/Badge';
-import { ROLE_LABELS, ROLE_COLORS, RESEARCH_AREAS } from '../../utils/constants';
+import { ROLE_LABELS, RESEARCH_AREAS } from '../../utils/constants';
 
 export default function ProfilePage() {
   const { user, updateProfile } = useAuth();

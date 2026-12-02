@@ -2,7 +2,6 @@ import { useState, useMemo } from 'react';
 import Modal from '../common/Modal';
 import Button from '../common/Button';
 import { Search, Tag, Check, X, CheckSquare, Square } from 'lucide-react';
-import Badge from '../common/Badge';
 
 export default function TagSelectorModal({
   isOpen,

@@ -343,6 +343,10 @@ describe("captionDetector — Optional local-paper regressions", () => {
       return;
     }
     const doc = await pdfjs.getDocument(NARBI_SAMPLE_PATH).promise;
+    if (doc.numPages < 11) {
+      t.skip("Optional multi-page local Narbi PDF (11+ pages) is not present; a generated raster-only cover runs above.");
+      return;
+    }
     const page1 = await doc.getPage(1);
     const result = await detectCaptions(page1);
 

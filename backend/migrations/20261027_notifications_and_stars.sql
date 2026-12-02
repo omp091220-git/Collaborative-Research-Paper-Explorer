@@ -66,6 +66,30 @@ CREATE TABLE IF NOT EXISTS notifications (
     created_at   TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Reconcile legacy notifications table (if created earlier with user_id instead of recipient_id)
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'notifications' AND column_name = 'user_id'
+    ) AND NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'notifications' AND column_name = 'recipient_id'
+    ) THEN
+        ALTER TABLE notifications RENAME COLUMN user_id TO recipient_id;
+    END IF;
+END $$;
+
+ALTER TABLE notifications
+    ADD COLUMN IF NOT EXISTS actor_id    UUID REFERENCES users(id) ON DELETE SET NULL,
+    ADD COLUMN IF NOT EXISTS paper_id    UUID REFERENCES papers(id) ON DELETE CASCADE,
+    ADD COLUMN IF NOT EXISTS source_type VARCHAR(50),
+    ADD COLUMN IF NOT EXISTS source_id   UUID,
+    ADD COLUMN IF NOT EXISTS data        JSONB NOT NULL DEFAULT '{}'::jsonb,
+    ADD COLUMN IF NOT EXISTS link        TEXT,
+    ADD COLUMN IF NOT EXISTS is_read     BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS read_at     TIMESTAMPTZ;
+
 CREATE INDEX IF NOT EXISTS idx_notifications_recipient_id ON notifications (recipient_id);
 CREATE INDEX IF NOT EXISTS idx_notifications_recipient_unread ON notifications (recipient_id, is_read) WHERE is_read = FALSE;
 CREATE INDEX IF NOT EXISTS idx_notifications_created_at ON notifications (created_at DESC);

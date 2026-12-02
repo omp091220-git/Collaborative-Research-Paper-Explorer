@@ -71,19 +71,29 @@ export const AuthProvider = ({ children }) => {
 
   // Initial authentication check on application mount
   useEffect(() => {
+    let mounted = true;
     const checkAuth = async () => {
       try {
-        const res = await axios.get('/api/auth/me', { withCredentials: true });
-        setUser(res.data.user);
-        lastActivityRef.current = Date.now();
+        const res = await axios.get('/api/auth/me', { withCredentials: true, timeout: 8000 });
+        if (mounted) {
+          setUser(res.data.user);
+          lastActivityRef.current = Date.now();
+        }
       } catch {
-        setUser(null);
+        if (mounted) {
+          setUser(null);
+        }
       } finally {
-        setLoading(false);
+        if (mounted) {
+          setLoading(false);
+        }
       }
     };
 
     checkAuth();
+    return () => {
+      mounted = false;
+    };
   }, []);
 
   // FR-04: Client-side idle inactivity tracking
@@ -310,22 +320,24 @@ export const AuthProvider = ({ children }) => {
 
       {/* FR-04: Session Expiration Warning Modal */}
       {showIdleWarning && user && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-fadeIn">
-          <div className="bg-white rounded-2xl p-6 md:p-8 max-w-md w-full shadow-2xl border border-amber-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-fadeIn">
+          <div className="bg-theme-card text-theme-main rounded-3xl p-6 md:p-8 max-w-md w-full shadow-2xl border border-amber-500/30 animate-scaleUp">
             <div className="flex items-center gap-3 mb-4">
-              <span className="text-3xl">⏳</span>
+              <div className="w-10 h-10 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 font-bold text-lg">
+                ⏳
+              </div>
               <div>
-                <h3 className="text-xl font-bold text-slate-800">
+                <h3 className="text-lg font-bold font-heading text-theme-main">
                   Session Expiring Soon
                 </h3>
-                <p className="text-sm text-slate-500">Inactivity Warning</p>
+                <p className="text-xs text-theme-muted">Inactivity Warning</p>
               </div>
             </div>
 
-            <p className="text-slate-600 mb-6 text-sm leading-relaxed">
+            <p className="text-theme-secondary mb-6 text-sm leading-relaxed">
               You have been inactive for over 28 minutes. For your security, your
               session will automatically expire in{' '}
-              <strong className="text-amber-600 font-semibold">
+              <strong className="text-amber-400 font-semibold font-mono">
                 {secondsRemaining}s
               </strong>
               . Would you like to stay signed in?
@@ -333,14 +345,16 @@ export const AuthProvider = ({ children }) => {
 
             <div className="flex flex-col sm:flex-row gap-3">
               <button
+                type="button"
                 onClick={heartbeat}
-                className="flex-1 py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-lg shadow-sm transition duration-200 cursor-pointer"
+                className="flex-1 py-2.5 px-4 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-semibold text-sm rounded-xl shadow-md transition duration-200 cursor-pointer"
               >
                 Stay Signed In
               </button>
               <button
+                type="button"
                 onClick={logout}
-                className="flex-1 py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium rounded-lg transition duration-200 cursor-pointer"
+                className="flex-1 py-2.5 px-4 bg-theme-elevated hover:bg-white/10 text-theme-main font-semibold text-sm rounded-xl border border-theme-subtle transition duration-200 cursor-pointer"
               >
                 Sign Out
               </button>

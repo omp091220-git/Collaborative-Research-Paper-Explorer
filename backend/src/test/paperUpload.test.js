@@ -36,6 +36,8 @@ const TEMP_TXT_FILE = path.join(__dirname, '_test_dummy.txt');
 
 const originalQuery = pool.query;
 
+const originalConnect = pool.connect;
+
 describe('Paper Upload and Import Test Suite', () => {
   before(() => {
     fs.writeFileSync(TEMP_VALID_PDF, MINIMAL_PDF);
@@ -43,7 +45,7 @@ describe('Paper Upload and Import Test Suite', () => {
     fs.writeFileSync(TEMP_TXT_FILE, 'Plain text file content');
 
     // Mock database queries
-    pool.query = async (sql, params) => {
+    const mockQuery = async (sql, params) => {
       const text = String(sql);
 
       // User lookup for authorizeRoles
@@ -72,8 +74,19 @@ describe('Paper Upload and Import Test Suite', () => {
         return { rows: [] };
       }
 
+      // Total count for GET /api/papers
+      if (text.trimStart().startsWith('SELECT COUNT(*)') && text.includes('FROM papers')) {
+        return { rows: [{ total: 1 }] };
+      }
+
       // GET /api/papers (repository now selects doi, publication_year too)
-      if (text.includes('SELECT') && text.includes('FROM papers') && !text.includes('WHERE')) {
+      if (
+        text.includes('SELECT') &&
+        text.includes('FROM papers') &&
+        !text.includes('WHERE arxiv_id = $1') &&
+        !text.includes('WHERE id = $1') &&
+        !text.includes('WHERE p.id = $1')
+      ) {
         return {
           rows: [
             {
@@ -87,6 +100,7 @@ describe('Paper Upload and Import Test Suite', () => {
               file_size_bytes: 524288,
               mime_type: 'application/pdf',
               uploader_id: RESEARCHER_ID,
+              visibility: 'PUBLIC',
               uploaded_at: new Date().toISOString(),
               updated_at: new Date().toISOString(),
             },
@@ -129,12 +143,35 @@ describe('Paper Upload and Import Test Suite', () => {
         };
       }
 
+      if (text.includes('INSERT INTO paper_extraction_jobs')) {
+        return {
+          rows: [
+            {
+              id: 'job-0000-0000-4000-8000-000000000001',
+              paper_id: 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff',
+              status: 'pending',
+            },
+          ],
+        };
+      }
+
+      if (text === 'BEGIN' || text === 'COMMIT' || text === 'ROLLBACK') {
+        return { rows: [] };
+      }
+
       return { rows: [] };
     };
+
+    pool.query = mockQuery;
+    pool.connect = async () => ({
+      query: mockQuery,
+      release() {},
+    });
   });
 
   after(() => {
     pool.query = originalQuery;
+    pool.connect = originalConnect;
     for (const f of [TEMP_VALID_PDF, TEMP_CORRUPT_PDF, TEMP_TXT_FILE]) {
       try {
         if (fs.existsSync(f)) fs.unlinkSync(f);

@@ -346,11 +346,22 @@ describe('downloadArxivPdf — redirect handling', () => {
 describe('POST /api/papers/import — full workflow integration', () => {
   const originalHttpsGet = https.get;
   const originalQuery = pool.query;
+  const originalConnect = pool.connect;
 
   afterEach(() => {
     https.get = originalHttpsGet;
     pool.query = originalQuery;
+    pool.connect = originalConnect;
   });
+
+  function installDbMock(opts) {
+    const dbMock = makeDbMock(opts);
+    pool.query = dbMock;
+    pool.connect = async () => ({
+      query: dbMock,
+      release() {},
+    });
+  }
 
   // ── DB stub factory ───────────────────────────────────────────────────────
   function makeDbMock({ arxivDuplicate = false } = {}) {
@@ -396,6 +407,20 @@ describe('POST /api/papers/import — full workflow integration', () => {
             updated_at: new Date().toISOString(),
           }],
         };
+      }
+
+      if (text.includes('INSERT INTO paper_extraction_jobs')) {
+        return {
+          rows: [{
+            id: 'job-0000-0000-4000-8000-000000000001',
+            paper_id: PAPER_ID,
+            status: 'pending',
+          }],
+        };
+      }
+
+      if (text === 'BEGIN' || text === 'COMMIT' || text === 'ROLLBACK') {
+        return { rows: [] };
       }
 
       return { rows: [] };
@@ -459,7 +484,7 @@ describe('POST /api/papers/import — full workflow integration', () => {
   // ── Test 1: successful import with DOI and publication_year ──────────────
   it('returns 201 with paper including doi and publication_year on success', async () => {
     https.get = makeHttpsMock();
-    pool.query = makeDbMock();
+    installDbMock();
 
     const token = tokenFor(RESEARCHER_ID, ROLES.RESEARCHER);
     const res = await request(app)
@@ -479,7 +504,7 @@ describe('POST /api/papers/import — full workflow integration', () => {
   // ── Test 2: successful import via relative redirect (regression) ──────────
   it('returns 201 when PDF is served after a relative-URL redirect', async () => {
     https.get = makeHttpsMock({ redirectOnPdf: true });
-    pool.query = makeDbMock();
+    installDbMock();
 
     const token = tokenFor(RESEARCHER_ID, ROLES.RESEARCHER);
     const res = await request(app)
@@ -595,6 +620,20 @@ describe('POST /api/papers/import — full workflow integration', () => {
           }],
         };
       }
+      if (text.includes('INSERT INTO paper_extraction_jobs')) {
+        return {
+          rows: [{
+            id: 'job-0000-0000-4000-8000-000000000001',
+            paper_id: PAPER_ID,
+            status: 'pending',
+          }],
+        };
+      }
+
+      if (text === 'BEGIN' || text === 'COMMIT' || text === 'ROLLBACK') {
+        return { rows: [] };
+      }
+
       return { rows: [] };
     };
     const token = tokenFor(STUDENT_ID, ROLES.STUDENT);

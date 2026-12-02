@@ -1,9 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
-import { useAuth } from '../context/AuthContext';
 
 export default function CreateGroupModal({ isOpen, onClose, onGroupCreated }) {
-  const { user } = useAuth();
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');

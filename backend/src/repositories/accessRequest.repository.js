@@ -159,7 +159,7 @@ export async function updateRequestStatus(
      SET status = $1,
          decided_by = $2,
          rejection_reason = $3,
-         decided_at = CASE WHEN $1 IN ('APPROVED','REJECTED') THEN CURRENT_TIMESTAMP ELSE decided_at END,
+         decided_at = CASE WHEN $1::text IN ('APPROVED','REJECTED') THEN CURRENT_TIMESTAMP ELSE decided_at END,
          updated_at = CURRENT_TIMESTAMP
      WHERE id = $4
      RETURNING *`,

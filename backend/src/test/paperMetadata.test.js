@@ -485,11 +485,12 @@ describe('FR-07 Service: parseArxivId', () => {
 // =============================================================================
 describe('FR-07 Integration: paper endpoints', () => {
   const originalQuery = pool.query;
+  const originalConnect = pool.connect;
 
   before(() => {
     fs.writeFileSync(TEMP_VALID_PDF, MINIMAL_PDF);
 
-    pool.query = async (sql, params) => {
+    const mockQuery = async (sql, params) => {
       const text = String(sql);
 
       // User lookup for authorizeRoles middleware
@@ -518,11 +519,18 @@ describe('FR-07 Integration: paper endpoints', () => {
         return { rows: [] };
       }
 
+      // Total count for GET /api/papers
+      if (text.trimStart().startsWith('SELECT COUNT(*)') && text.includes('FROM papers')) {
+        return { rows: [{ total: 1 }] };
+      }
+
       // SELECT all papers (GET /api/papers)
       if (
         text.includes('SELECT') &&
         text.includes('FROM papers') &&
-        !text.includes('WHERE')
+        !text.includes('WHERE id = $1') &&
+        !text.includes('WHERE p.id = $1') &&
+        !text.includes('WHERE arxiv_id = $1')
       ) {
         return {
           rows: [{
@@ -536,6 +544,7 @@ describe('FR-07 Integration: paper endpoints', () => {
             file_size_bytes: 1024,
             mime_type: 'application/pdf',
             uploader_id: RESEARCHER_ID,
+            visibility: 'PUBLIC',
             uploaded_at: new Date().toISOString(),
             updated_at: new Date().toISOString(),
           }],
@@ -543,7 +552,10 @@ describe('FR-07 Integration: paper endpoints', () => {
       }
 
       // SELECT single paper (GET /api/papers/:id)
-      if (text.includes('FROM papers') && text.includes('WHERE id = $1')) {
+      if (
+        text.includes('FROM papers') &&
+        (text.includes('WHERE id = $1') || text.includes('WHERE p.id = $1'))
+      ) {
         if (params?.[0] === PAPER_ID) {
           return {
             rows: [{
@@ -557,6 +569,7 @@ describe('FR-07 Integration: paper endpoints', () => {
               file_size_bytes: 1024,
               mime_type: 'application/pdf',
               uploader_id: RESEARCHER_ID,
+              visibility: 'PUBLIC',
               uploaded_at: new Date().toISOString(),
               updated_at: new Date().toISOString(),
             }],
@@ -601,12 +614,33 @@ describe('FR-07 Integration: paper endpoints', () => {
         };
       }
 
+      if (text.includes('INSERT INTO paper_extraction_jobs')) {
+        return {
+          rows: [{
+            id: 'job-0000-0000-4000-8000-000000000001',
+            paper_id: PAPER_ID,
+            status: 'pending',
+          }],
+        };
+      }
+
+      if (text === 'BEGIN' || text === 'COMMIT' || text === 'ROLLBACK') {
+        return { rows: [] };
+      }
+
       return { rows: [] };
     };
+
+    pool.query = mockQuery;
+    pool.connect = async () => ({
+      query: mockQuery,
+      release() {},
+    });
   });
 
   after(() => {
     pool.query = originalQuery;
+    pool.connect = originalConnect;
     try {
       if (fs.existsSync(TEMP_VALID_PDF)) fs.unlinkSync(TEMP_VALID_PDF);
     } catch { /* ignore */ }

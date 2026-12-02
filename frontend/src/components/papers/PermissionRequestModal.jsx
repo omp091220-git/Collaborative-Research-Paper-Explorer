@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { KeyRound, Shield, AlertCircle, CheckCircle2, Loader2, X, Clock } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import accessRequestsService from '../../services/accessRequests.service';
@@ -15,10 +15,13 @@ export default function PermissionRequestModal({
   const { user } = useAuth();
 
   // Determine initial selection based on eligible permissions and default
-  const validEligible =
-    eligiblePermissions && eligiblePermissions.length > 0
-      ? eligiblePermissions
-      : ['ANNOTATE'];
+  const validEligible = useMemo(
+    () =>
+      eligiblePermissions && eligiblePermissions.length > 0
+        ? eligiblePermissions
+        : ['ANNOTATE'],
+    [eligiblePermissions]
+  );
 
   const initialPerm = validEligible.includes(defaultPermission)
     ? defaultPermission

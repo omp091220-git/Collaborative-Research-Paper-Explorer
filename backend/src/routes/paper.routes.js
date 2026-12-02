@@ -28,6 +28,8 @@ import { authorizeRoles, requirePermission } from "../middleware/authorize.js";
 import { ROLES, PERMISSIONS } from "../utils/roles.js";
 import { isValidPdf } from "../utils/pdfValidator.js";
 import pool from "../config/database.js";
+import { UPLOADS_DIR, storageConfig } from "../config/storage.js";
+import { storageService } from "../services/storage.service.js";
 import * as paperStarRepo from "../repositories/paperStar.repository.js";
 import * as paperRepo from "../repositories/paper.repository.js";
 import * as paperAuditRepo from "../repositories/paperAudit.repository.js";
@@ -67,10 +69,7 @@ const ALL_ROLES = [ROLES.SYSTEM_ADMIN, ROLES.RESEARCHER, ROLES.STUDENT];
 const UPLOAD_ROLES = [ROLES.SYSTEM_ADMIN, ROLES.RESEARCHER];
 
 // ─── Upload directory ─────────────────────────────────────────────────────────
-const UPLOADS_DIR = path.resolve(__dirname, "../../../uploads");
-if (!fs.existsSync(UPLOADS_DIR)) {
-  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
-}
+// UPLOADS_DIR is canonically managed by config/storage.js and supports Docker named volumes.
 
 // ─── Multer configuration ─────────────────────────────────────────────────────
 const storage = multer.diskStorage({
@@ -850,7 +849,7 @@ router.delete(
       }
 
       const paperRes = await pool.query(
-        "SELECT id, title, uploader_id, is_archived FROM papers WHERE id = $1",
+        "SELECT id, title, uploader_id, file_path, is_archived FROM papers WHERE id = $1",
         [id]
       );
       if (paperRes.rows.length === 0) {
@@ -882,6 +881,19 @@ router.delete(
         });
       }
 
+      // 1. Collect all asset file paths associated with this paper
+      let assetPaths = [];
+      try {
+        const assetsRes = await pool.query(
+          "SELECT id, file_path FROM paper_assets WHERE paper_id = $1",
+          [id]
+        );
+        assetPaths = assetsRes.rows.map((r) => r.file_path).filter(Boolean);
+      } catch (_) {
+        // paper_assets table may not exist in minimal test setups
+      }
+
+      // 2. Delete database record
       await paperRepo.deletePaperById(id);
       await paperAuditRepo.logAuditEvent({
         paperId: id,
@@ -889,6 +901,23 @@ router.delete(
         eventType: paperAuditRepo.AUDIT_EVENTS.PAPER_DELETED,
         eventData: { title: paper.title },
       });
+
+      // 3. Post-commit Storage Cleanup: Delete the PDF file and extracted assets
+      try {
+        if (paper.file_path) {
+          await storageService.deleteFile(paper.file_path);
+        }
+        if (assetPaths.length > 0) {
+          await storageService.deleteFiles(assetPaths);
+        }
+        // If local assets folder exists, clean it up
+        const localPaperAssetDir = path.join(storageService.getUploadsDir(), "assets", id);
+        if (fs.existsSync(localPaperAssetDir)) {
+          fs.rmSync(localPaperAssetDir, { recursive: true, force: true });
+        }
+      } catch (cleanupErr) {
+        console.warn(`[StorageCleanup] Failed to clean up physical storage for paper ${id}:`, cleanupErr.message);
+      }
 
       return res.status(200).json({
         message: "Paper deleted successfully.",
@@ -935,41 +964,53 @@ router.get(
 
       const paper = result.rows[0];
 
-      // Determine the target disk path for this paper's PDF
-      let absolutePath;
-      if (paper.file_path) {
-        if (path.isAbsolute(paper.file_path)) {
-          absolutePath = paper.file_path;
-        } else {
-          const projectRoot = path.resolve(__dirname, "../../..");
-          absolutePath = path.resolve(projectRoot, paper.file_path);
+      // Determine standard storage key
+      const targetKey =
+        paper.file_path ||
+        (paper.arxiv_id
+          ? `uploads/arxiv-${paper.arxiv_id}.pdf`
+          : `uploads/paper-${paper.id}.pdf`);
+
+      // If client explicitly requested a signed presigned URL
+      if (req.query.signed === "true") {
+        const signedUrl = await storageService.getSignedDownloadUrl(targetKey);
+        if (signedUrl) {
+          return res.json({
+            url: signedUrl,
+            provider: storageService.getProvider(),
+            key: targetKey,
+          });
         }
-      } else {
-        const projectRoot = path.resolve(__dirname, "../../..");
-        const filename = paper.arxiv_id
-          ? `arxiv-${paper.arxiv_id}.pdf`
-          : `paper-${paper.id}.pdf`;
-        absolutePath = path.resolve(projectRoot, "uploads", filename);
+        return res.json({
+          url: `/api/papers/${paper.id}/pdf`,
+          provider: storageService.getProvider(),
+          key: targetKey,
+          directStream: true,
+        });
       }
 
-      // Ensure upload directory exists
-      const targetDir = path.dirname(absolutePath);
-      if (!fs.existsSync(targetDir)) {
-        fs.mkdirSync(targetDir, { recursive: true });
-      }
+      // Check if file is available in current storage driver
+      let fileStreamResult = await storageService.getFileStream(targetKey);
 
-      // 1. If physical file exists on disk, stream it immediately
-      if (!fs.existsSync(absolutePath)) {
-        // 2. If paper is linked to arXiv, download and cache it locally
+      // If missing from current storage, handle arXiv download or academic fallback synthesis
+      if (!fileStreamResult) {
+        const absolutePath = storageService.getLocalAbsolutePath(targetKey);
+        const targetDir = path.dirname(absolutePath);
+        if (!fs.existsSync(targetDir)) {
+          fs.mkdirSync(targetDir, { recursive: true });
+        }
+
         if (paper.arxiv_id) {
           try {
             await downloadArxivPdf(paper.arxiv_id, absolutePath);
           } catch (dlErr) {
-            console.warn(`[PDF Stream] Could not download arXiv PDF for ${paper.arxiv_id}:`, dlErr.message);
+            console.warn(
+              `[PDF Stream] Could not download arXiv PDF for ${paper.arxiv_id}:`,
+              dlErr.message
+            );
           }
         }
 
-        // 3. If file still doesn't exist on disk, synthesize an academic PDF document record
         if (!fs.existsSync(absolutePath)) {
           try {
             const authorList = Array.isArray(paper.authors)
@@ -982,7 +1023,8 @@ router.get(
               paperTitle: paper.title || "Research Paper Document",
               authors: authorList,
               publicationYear: paper.publication_year || null,
-              abstract: paper.abstract || "Original research paper document archive.",
+              abstract:
+                paper.abstract || "Original research paper document archive.",
               summaryText:
                 paper.abstract ||
                 "Research manuscript content registered in Collaborative Research Paper Explorer.",
@@ -993,26 +1035,72 @@ router.get(
             });
             fs.writeFileSync(absolutePath, pdfBuf);
           } catch (genErr) {
-            console.error("[PDF Stream] PDF synthesis fallback failed:", genErr.message);
+            console.error(
+              "[PDF Stream] PDF synthesis fallback failed:",
+              genErr.message
+            );
           }
         }
+
+        // If file exists locally and we are on S3 provider, upload and sync to cloud storage
+        if (
+          storageService.getProvider() === "s3" &&
+          fs.existsSync(absolutePath)
+        ) {
+          try {
+            await storageService.uploadFile(
+              {
+                localFilePath: absolutePath,
+                contentType: paper.mime_type || "application/pdf",
+              },
+              targetKey
+            );
+          } catch (uploadErr) {
+            console.warn(
+              "[PDF Stream] Could not cache synthesized PDF to S3:",
+              uploadErr.message
+            );
+          }
+        }
+
+        fileStreamResult = await storageService.getFileStream(targetKey);
       }
 
-      if (fs.existsSync(absolutePath)) {
-        const safeTitle = (paper.title || "paper")
-          .replace(/[/\\?%*:|"<>]/g, "_")
-          .trim();
-        res.setHeader("Content-Type", paper.mime_type || "application/pdf");
-        res.setHeader(
-          "Content-Disposition",
-          `inline; filename="${encodeURIComponent(safeTitle)}.pdf"`
-        );
-        return res.sendFile(absolutePath, (err) => {
+      if (!fileStreamResult) {
+        return res.status(404).json({
+          error: "PDF file is not available for this research paper.",
+        });
+      }
+
+      const safeTitle = (paper.title || "paper")
+        .replace(/[/\\?%*:|"<>]/g, "_")
+        .trim();
+      res.setHeader(
+        "Content-Type",
+        fileStreamResult.contentType || paper.mime_type || "application/pdf"
+      );
+      res.setHeader(
+        "Content-Disposition",
+        `inline; filename="${encodeURIComponent(safeTitle)}.pdf"`
+      );
+      if (fileStreamResult.contentLength) {
+        res.setHeader("Content-Length", fileStreamResult.contentLength);
+      }
+
+      // If local filesystem has direct absolutePath, res.sendFile handles byte-range requests efficiently
+      if (
+        fileStreamResult.provider === "local" &&
+        fileStreamResult.absolutePath
+      ) {
+        return res.sendFile(fileStreamResult.absolutePath, (err) => {
           if (err && !res.headersSent) {
             return next(err);
           }
         });
       }
+
+      // Cloud storage stream pipe
+      return fileStreamResult.stream.pipe(res);
 
       return res.status(404).json({
         error: "PDF file is not available for this research paper.",

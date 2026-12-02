@@ -126,11 +126,27 @@ export default function AccessRequestsPage() {
     setError(null);
     setSuccess(null);
     try {
-      await accessRequestsService.cancelRequest(requestId);
-      setSuccess('Access request cancelled.');
-      fetchRequests();
+      const res = await accessRequestsService.cancelRequest(requestId);
+      setSuccess(res?.message || 'Access request cancelled.');
+
+      // Update local state immediately: remove if viewing PENDING, or mark CANCELLED otherwise
+      setRequests((prev) => {
+        if (statusFilter === 'PENDING') {
+          return prev.filter((r) => r.id !== requestId);
+        }
+        return prev.map((r) =>
+          r.id === requestId ? { ...r, status: 'CANCELLED', updated_at: new Date().toISOString() } : r
+        );
+      });
+
+      // Refetch to sync pagination / server state
+      await fetchRequests();
     } catch (err) {
-      setError(err.response?.data?.error || 'Failed to cancel request.');
+      setError(
+        err.response?.data?.error ||
+          err.message ||
+          'Failed to cancel request.'
+      );
     } finally {
       setActionLoadingId(null);
     }

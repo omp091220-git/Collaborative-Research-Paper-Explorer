@@ -11,12 +11,8 @@ import {
   FilePlus,
   RefreshCw,
   MailCheck,
-  TrendingUp,
-  Clock,
   Layers,
   KeyRound,
-  CheckCircle2,
-  AlertCircle,
   Loader2,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -26,7 +22,6 @@ import { useInfiniteScroll } from '../../hooks/useInfiniteScroll';
 import papersService from '../../services/papers.service';
 import collaborationsService from '../../services/collaborations.service';
 import accessRequestsService from '../../services/accessRequests.service';
-import PageHeader from '../../components/layout/PageHeader';
 import PaperCard from '../../components/papers/PaperCard';
 import PaperSummaryModal from '../../components/papers/PaperSummaryModal';
 import Button from '../../components/common/Button';
