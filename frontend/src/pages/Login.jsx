@@ -1,21 +1,45 @@
 import { useState, useEffect } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
+import { Mail, Lock, Eye, EyeOff, LogIn, ArrowRight } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import AuthLayout from '../components/auth/AuthLayout';
+import AuthInput from '../components/auth/AuthInput';
+import AuthErrorAlert from '../components/auth/AuthErrorAlert';
+import Button from '../components/common/Button';
+import AppLoadingScreen from '../components/common/AppLoadingScreen';
 
 export default function Login() {
   const [searchParams] = useSearchParams();
-  const [email, setEmail] = useState('');
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { user, loading: authLoading, login, getSsoConfig } = useAuth();
+
+  const [email, setEmail] = useState(() => {
+    try {
+      return localStorage.getItem('crpe_remembered_email') || '';
+    } catch {
+      return '';
+    }
+  });
   const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(() => {
+    try {
+      return Boolean(localStorage.getItem('crpe_remembered_email'));
+    } catch {
+      return false;
+    }
+  });
+
   const [showPassword, setShowPassword] = useState(false);
   const [unverifiedEmail, setUnverifiedEmail] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [ssoConfig, setSsoConfig] = useState(null);
 
-  const { login, getSsoConfig } = useAuth();
-  const navigate = useNavigate();
+  // Field-level validation errors
+  const [fieldErrors, setFieldErrors] = useState({ email: '', password: '' });
 
-  // Derive initial error from query params (e.g. SSO redirect errors)
-  const [error, setError] = useState(() => {
+  // Initial error from query params (e.g. SSO or session timeout)
+  const [apiError, setApiError] = useState(() => {
     const errorParam = searchParams.get('error');
     const messageParam = searchParams.get('message');
 
@@ -24,281 +48,305 @@ export default function Login() {
         messageParam ||
         'Your session has expired due to 30 minutes of inactivity. Please sign in again.'
       );
-    } else if (errorParam === 'institutional_domain_required') {
+    }
+    if (errorParam === 'institutional_domain_required') {
       return (
         messageParam ||
         'Institutional email required: Your Google account domain is not authorized for institutional access.'
       );
-    } else if (errorParam === 'sso_failed') {
+    }
+    if (errorParam === 'sso_failed') {
       return (
         messageParam ||
         'Institutional SSO login failed. Please ensure you authorize the application or try again.'
       );
-    } else if (errorParam) {
+    }
+    if (errorParam) {
       return messageParam || `Authentication error (${errorParam}). Please try again.`;
     }
     return '';
   });
 
+  // Redirect if already authenticated
+  useEffect(() => {
+    if (!authLoading && user) {
+      const destination = location.state?.from?.pathname || '/dashboard';
+      navigate(destination, { replace: true });
+    }
+  }, [authLoading, user, navigate, location.state]);
+
   // Fetch SSO configuration
   useEffect(() => {
+    let mounted = true;
     const fetchConfig = async () => {
       try {
         const config = await getSsoConfig();
-        setSsoConfig(config);
+        if (mounted) setSsoConfig(config);
       } catch {
-        // SSO config endpoint unavailable or disabled
-        setSsoConfig({ enabled: false });
+        if (mounted) setSsoConfig({ enabled: false });
       }
     };
     fetchConfig();
+    return () => {
+      mounted = false;
+    };
   }, [getSsoConfig]);
+
+  // Inline validation
+  const validateForm = () => {
+    const errors = { email: '', password: '' };
+    let isValid = true;
+
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      errors.email = 'Email address is required.';
+      isValid = false;
+    } else {
+      const emailRegex = /^[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+\.)+[A-Za-z]{2,}$/;
+      if (!emailRegex.test(trimmedEmail)) {
+        errors.email = 'Please enter a valid email address.';
+        isValid = false;
+      }
+    }
+
+    if (!password) {
+      errors.password = 'Password is required.';
+      isValid = false;
+    }
+
+    setFieldErrors(errors);
+    return isValid;
+  };
+
+  const handleEmailChange = (e) => {
+    setEmail(e.target.value);
+    if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: '' }));
+    if (apiError) setApiError('');
+  };
+
+  const handlePasswordChange = (e) => {
+    setPassword(e.target.value);
+    if (fieldErrors.password) setFieldErrors((prev) => ({ ...prev, password: '' }));
+    if (apiError) setApiError('');
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError('');
+    if (isSubmitting) return;
+
+    setApiError('');
     setUnverifiedEmail('');
 
-    if (!email.trim() || !password) {
-      setError('Please fill in all fields.');
-      return;
-    }
+    if (!validateForm()) return;
 
-    setLoading(true);
+    setIsSubmitting(true);
     try {
       await login(email.trim(), password);
-      navigate('/dashboard');
+
+      // Persist or clear remembered email
+      try {
+        if (rememberMe) {
+          localStorage.setItem('crpe_remembered_email', email.trim());
+        } else {
+          localStorage.removeItem('crpe_remembered_email');
+        }
+      } catch {
+        // Storage unavailable
+      }
+
+      const destination = location.state?.from?.pathname || '/dashboard';
+      navigate(destination, { replace: true });
     } catch (err) {
       const responseData = err.response?.data;
       if (responseData?.unverified) {
         setUnverifiedEmail(email.trim());
-        setError(
+        setApiError(
           responseData.error ||
             'Your email address is not verified. Please verify your email before logging in.'
         );
       } else {
-        setError(responseData?.error || 'Login failed. Please check your credentials.');
+        setApiError(responseData?.error || 'Invalid email or password. Please try again.');
       }
     } finally {
-      setLoading(false);
+      setIsSubmitting(false);
     }
   };
 
   const handleSsoClick = () => {
-    // Navigate to backend SSO endpoint which initiates OIDC authorization
     window.location.href = '/api/auth/sso/login';
   };
 
-  return (
-    <div className="auth-shell">
-      {/* Decorative background blobs */}
-      <div className="hidden">
-        <div className="absolute -top-24 -left-24 w-72 h-72 bg-indigo-300 rounded-full mix-blend-multiply filter blur-3xl opacity-30 animate-pulse" />
-        <div className="absolute -bottom-24 -right-24 w-72 h-72 bg-purple-300 rounded-full mix-blend-multiply filter blur-3xl opacity-30 animate-pulse" />
-      </div>
+  // Prevent flicker during initial session authentication
+  if (authLoading) {
+    return <AppLoadingScreen message="Checking session..." />;
+  }
 
-      <div className="auth-card">
-        {/* Brand/Logo */}
-        <div className="flex justify-center mb-4">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center shadow-lg">
-            <span className="text-2xl">📄</span>
+  return (
+    <AuthLayout
+      title="Welcome Back"
+      subtitle="Sign in to collaborate, discover preprints, and annotate research papers."
+      maxWidth="max-w-md"
+    >
+      {/* API / Session Error Alert */}
+      {apiError && (
+        <div className="mb-6">
+          <AuthErrorAlert
+            error={apiError}
+            unverifiedEmail={unverifiedEmail}
+            variant={apiError.includes('session') ? 'warning' : 'error'}
+          />
+        </div>
+      )}
+
+      {/* Institutional SSO Login if enabled */}
+      {ssoConfig?.enabled && (
+        <div className="mb-6">
+          <button
+            type="button"
+            onClick={handleSsoClick}
+            disabled={isSubmitting}
+            className="w-full flex items-center justify-center gap-3 px-4 py-2.5 rounded-xl border border-theme-strong bg-theme-secondary hover:bg-theme-elevated text-theme-main text-sm font-semibold transition-all shadow-xs cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 disabled:opacity-50"
+          >
+            <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                fill="#4285F4"
+                d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+              />
+              <path
+                fill="#34A853"
+                d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+              />
+              <path
+                fill="#FBBC05"
+                d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
+              />
+              <path
+                fill="#EA4335"
+                d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
+              />
+            </svg>
+            <span>{ssoConfig.buttonText || 'Sign in with Institutional SSO'}</span>
+          </button>
+
+          <div className="flex items-center my-6">
+            <div className="flex-1 h-px bg-theme-subtle" />
+            <span className="px-3 text-[11px] font-bold uppercase tracking-wider text-theme-muted">
+              Or sign in with email
+            </span>
+            <div className="flex-1 h-px bg-theme-subtle" />
           </div>
         </div>
+      )}
 
-        <h1 className="auth-title mb-1">
-          Welcome Back
-        </h1>
-        <p className="auth-subtitle mb-6">
-          Sign in to continue to <span className="font-bold text-indigo-700">ScholarSphere</span>
-        </p>
+      {/* Login Credentials Form */}
+      <form onSubmit={handleSubmit} noValidate className="space-y-5">
+        {/* Email Address */}
+        <AuthInput
+          id="email"
+          name="email"
+          type="email"
+          label="Institutional / Account Email"
+          placeholder="name@university.edu or researcher@lab.org"
+          value={email}
+          onChange={handleEmailChange}
+          error={fieldErrors.email}
+          iconLeft={Mail}
+          autoComplete="email"
+          required
+          disabled={isSubmitting}
+        />
 
-        {/* Error Alert */}
-        {error && (
-          <div className="auth-error mb-5">
-            <div className="flex items-start gap-2">
-              <span className="text-base leading-none mt-0.5">⚠️</span>
-              <div className="flex-1">
-                <span>{error}</span>
-                {unverifiedEmail && (
-                  <div className="mt-2 pt-2 border-t border-red-200">
-                    <Link
-                      to={`/verify-email?email=${encodeURIComponent(unverifiedEmail)}`}
-                      className="font-semibold underline hover:text-red-900 inline-block"
-                    >
-                      Resend verification email or enter token →
-                    </Link>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Institutional SSO Button */}
-        {ssoConfig?.enabled && (
-          <div className="mb-5">
-            <button
-              type="button"
-              onClick={handleSsoClick}
-              className="auth-secondary"
-            >
-              <svg className="w-5 h-5" viewBox="0 0 24 24">
-                <path
-                  fill="#4285F4"
-                  d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                />
-                <path
-                  fill="#34A853"
-                  d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                />
-                <path
-                  fill="#FBBC05"
-                  d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-                />
-                <path
-                  fill="#EA4335"
-                  d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
-                />
-              </svg>
-              <span>{ssoConfig.buttonText || 'Sign in with Institutional SSO'}</span>
-            </button>
-
-            <div className="flex items-center my-5">
-              <div className="flex-1 h-px bg-[var(--border-strong)]" />
-              <span className="px-3 text-xs text-theme-muted font-medium">OR WITH PASSWORD</span>
-              <div className="flex-1 h-px bg-[var(--border-strong)]" />
-            </div>
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} noValidate>
-          {/* Email */}
-          <div className="mb-5">
-            <label
-              htmlFor="email"
-              className="auth-label"
-            >
-              Email Address
-            </label>
-            <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-theme-muted text-base">
-                ✉️
-              </span>
-              <input
-                id="email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                autoComplete="email"
-                required
-                className="auth-input pl-10"
-              />
-            </div>
-          </div>
-
-          {/* Password */}
-          <div className="mb-6">
-            <div className="flex items-center justify-between mb-2">
-              <label
-                htmlFor="password"
-                className="auth-label inline"
-              >
-                Password
-              </label>
-              <Link
-                to="/forgot-password"
-                className="auth-link text-xs"
-              >
-                Forgot password?
-              </Link>
-            </div>
-            <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-theme-muted text-base">
-                🔒
-              </span>
-              <input
-                id="password"
-                type={showPassword ? 'text' : 'password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                autoComplete="current-password"
-                required
-                className="auth-input pl-10 pr-11"
-              />
+        {/* Password */}
+        <div className="space-y-1.5">
+          <AuthInput
+            id="password"
+            name="password"
+            type={showPassword ? 'text' : 'password'}
+            label="Password"
+            placeholder="••••••••••••"
+            value={password}
+            onChange={handlePasswordChange}
+            error={fieldErrors.password}
+            iconLeft={Lock}
+            autoComplete="current-password"
+            required
+            disabled={isSubmitting}
+            actionRight={
               <button
                 type="button"
-                onClick={() => setShowPassword((v) => !v)}
+                onClick={() => setShowPassword((prev) => !prev)}
+                className="p-1 text-theme-muted hover:text-theme-main transition-colors focus:outline-none cursor-pointer"
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-theme-muted hover:text-theme-secondary text-sm focus:outline-none"
+                tabIndex={0}
               >
-                {showPassword ? '🙈' : '👁️'}
+                {showPassword ? (
+                  <EyeOff className="w-4 h-4" />
+                ) : (
+                  <Eye className="w-4 h-4" />
+                )}
               </button>
-            </div>
-          </div>
-
-          {/* Submit */}
-          <button
-            type="submit"
-            disabled={loading}
-            className="auth-submit"
-          >
-            {loading && (
-              <svg
-                className="animate-spin h-4 w-4 text-white"
-                xmlns="http://www.w3.org/2000/svg"
-                fill="none"
-                viewBox="0 0 24 24"
-              >
-                <circle
-                  className="opacity-25"
-                  cx="12"
-                  cy="12"
-                  r="10"
-                  stroke="currentColor"
-                  strokeWidth="4"
-                />
-                <path
-                  className="opacity-75"
-                  fill="currentColor"
-                  d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
-                />
-              </svg>
-            )}
-            {loading ? 'Signing in...' : 'Sign In'}
-          </button>
-        </form>
-
-        {/* Divider */}
-        <div className="flex items-center my-6">
-          <div className="flex-1 h-px bg-[var(--border-strong)]" />
-          <span className="px-3 text-xs text-theme-muted font-medium">OR</span>
-          <div className="flex-1 h-px bg-[var(--border-strong)]" />
+            }
+          />
         </div>
 
-        {/* Register CTA */}
-        <p className="text-center text-sm text-theme-secondary">
-          Don't have an account?{' '}
+        {/* Remember Me & Forgot Password Row */}
+        <div className="flex items-center justify-between text-xs pt-1">
+          <label className="flex items-center gap-2 cursor-pointer select-none text-theme-secondary hover:text-theme-main transition-colors">
+            <input
+              type="checkbox"
+              checked={rememberMe}
+              onChange={(e) => setRememberMe(e.target.checked)}
+              disabled={isSubmitting}
+              className="w-4 h-4 rounded border-theme-strong bg-theme-secondary text-violet-600 focus:ring-violet-500/30 focus:ring-offset-0 transition cursor-pointer"
+            />
+            <span>Remember email</span>
+          </label>
+
+          <Link
+            to="/forgot-password"
+            className="text-violet-400 hover:text-violet-300 font-semibold transition-colors focus:outline-none focus:underline"
+          >
+            Forgot password?
+          </Link>
+        </div>
+
+        {/* Submit Button */}
+        <Button
+          type="submit"
+          variant="primary"
+          size="lg"
+          loading={isSubmitting}
+          disabled={isSubmitting}
+          iconLeft={isSubmitting ? null : LogIn}
+          className="w-full mt-2"
+        >
+          {isSubmitting ? 'Signing in...' : 'Sign In'}
+        </Button>
+      </form>
+
+      {/* Bottom Separator & Navigation */}
+      <div className="mt-8 pt-6 border-t border-theme-subtle space-y-3 text-center">
+        <p className="text-sm text-theme-secondary">
+          Don't have an account yet?{' '}
           <Link
             to="/register"
-            className="auth-link"
+            className="inline-flex items-center gap-1 text-violet-400 hover:text-violet-300 font-bold transition-colors"
           >
-            Create one
+            <span>Create one</span>
+            <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </p>
 
-        {/* Verify Email link */}
-        <p className="text-center auth-muted mt-3">
-          Need to verify your email?{' '}
+        <p className="text-xs text-theme-muted">
+          Need to confirm your email address?{' '}
           <Link
             to="/verify-email"
-            className="text-theme-secondary hover:text-indigo-600 underline transition"
+            className="text-theme-secondary hover:text-violet-400 underline transition-colors"
           >
             Verify here
           </Link>
         </p>
       </div>
-    </div>
+    </AuthLayout>
   );
 }

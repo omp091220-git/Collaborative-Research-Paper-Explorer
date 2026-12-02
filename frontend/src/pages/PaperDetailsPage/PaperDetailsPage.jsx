@@ -18,6 +18,7 @@ import {
   User,
   Users,
   Clock,
+  Ban,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { usePaperPermissions } from '../../hooks/usePaperPermissions';
@@ -170,7 +171,35 @@ export default function PaperDetailsPage() {
   }, [fetchPaperDetails]);
 
   // Derive paper-level permissions for current user (handles paper === null gracefully)
-  const perms = usePaperPermissions(paper);
+  const _perms = usePaperPermissions(paper);
+
+  const [cancellingRequest, setCancellingRequest] = useState(false);
+
+  const handleCancelPendingRequest = async () => {
+    if (!pendingRequest?.id) return;
+    if (!window.confirm('Are you sure you want to cancel this pending access request?')) {
+      return;
+    }
+    setCancellingRequest(true);
+    try {
+      const res = await accessRequestsService.cancelRequest(pendingRequest.id);
+      setPendingRequest(null);
+      addToast({
+        type: 'success',
+        title: 'Request Cancelled',
+        message: res?.message || 'Access request cancelled successfully.',
+      });
+      fetchPaperDetails();
+    } catch (err) {
+      addToast({
+        type: 'error',
+        title: 'Cancellation Failed',
+        message: err.response?.data?.error || err.message || 'Failed to cancel access request.',
+      });
+    } finally {
+      setCancellingRequest(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -214,10 +243,23 @@ export default function PaperDetailsPage() {
 
           <div className="pt-3 flex flex-col sm:flex-row items-center justify-center gap-3">
             {gateAccessState.isPending ? (
-              <span className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500/15 text-amber-400 font-bold text-xs border border-amber-500/30">
-                <Clock className="w-4 h-4" />
-                Pending {gateAccessState.pendingPermission} Approval
-              </span>
+              <div className="flex flex-col sm:flex-row items-center gap-2">
+                <span className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500/15 text-amber-400 font-bold text-xs border border-amber-500/30">
+                  <Clock className="w-4 h-4" />
+                  Pending {gateAccessState.pendingPermission} Approval
+                </span>
+                {pendingRequest?.id && (
+                  <button
+                    type="button"
+                    disabled={cancellingRequest}
+                    onClick={handleCancelPendingRequest}
+                    className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-rose-500/30 text-rose-400 hover:bg-rose-500/10 text-xs font-semibold transition cursor-pointer"
+                  >
+                    <Ban className="w-4 h-4" />
+                    <span>Cancel Request</span>
+                  </button>
+                )}
+              </div>
             ) : gateAccessState.canRequest ? (
               <button
                 type="button"
@@ -473,10 +515,22 @@ export default function PaperDetailsPage() {
 
             {/* Pending request indicator */}
             {accessState.isPending && (
-              <span className="flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30">
-                <Clock className="w-3 h-3" />
-                Pending {accessState.pendingPermission} Approval
-              </span>
+              <div className="flex items-center gap-1.5">
+                <span className="flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                  <Clock className="w-3 h-3" />
+                  Pending {accessState.pendingPermission} Approval
+                </span>
+                {pendingRequest?.id && (
+                  <button
+                    type="button"
+                    disabled={cancellingRequest}
+                    onClick={handleCancelPendingRequest}
+                    className="text-[11px] font-semibold text-rose-400 hover:text-rose-300 hover:underline cursor-pointer ml-1"
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
             )}
 
             {/* Request Access button — shown when canRequest and no pending */}

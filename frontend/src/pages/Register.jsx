@@ -1,6 +1,26 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  User,
+  Mail,
+  Building2,
+  Lock,
+  Eye,
+  EyeOff,
+  UserPlus,
+  GraduationCap,
+  Microscope,
+  CheckCircle2,
+  X,
+  Plus,
+  MailCheck,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import AuthLayout from '../components/auth/AuthLayout';
+import AuthInput from '../components/auth/AuthInput';
+import AuthErrorAlert from '../components/auth/AuthErrorAlert';
+import PasswordStrengthMeter from '../components/auth/PasswordStrengthMeter';
+import Button from '../components/common/Button';
 
 const POPULAR_INTERESTS = [
   'Machine Learning',
@@ -13,9 +33,15 @@ const POPULAR_INTERESTS = [
   'Cybersecurity',
   'Human-Computer Interaction',
   'Data Science',
+  'Distributed Systems',
+  'Computational Biology',
 ];
 
 export default function Register() {
+  const navigate = useNavigate();
+  const { register } = useAuth();
+
+  const [role, setRole] = useState('STUDENT');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [affiliation, setAffiliation] = useState('');
@@ -23,53 +49,73 @@ export default function Register() {
   const [customInterest, setCustomInterest] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [role, setRole] = useState('STUDENT');
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
+
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [apiError, setApiError] = useState('');
   const [registeredEmail, setRegisteredEmail] = useState(null);
 
-  const { register } = useAuth();
+  // Field validation errors
+  const [fieldErrors, setFieldErrors] = useState({
+    fullName: '',
+    email: '',
+    affiliation: '',
+    password: '',
+    confirmPassword: '',
+    interests: '',
+  });
 
-  // Password policy criteria
-  const isLengthValid = password.length >= 8;
+  // Client-side password validation
+  const isPasswordLengthValid = password.length >= 8 && password.length <= 128;
   const hasUpper = /[A-Z]/.test(password);
   const hasLower = /[a-z]/.test(password);
   const hasNumber = /[0-9]/.test(password);
   const hasSpecial = /[^A-Za-z0-9\s]/.test(password);
-  const isPasswordStrong =
-    isLengthValid && hasUpper && hasLower && hasNumber && hasSpecial;
+  const isPasswordValid =
+    isPasswordLengthValid && hasUpper && hasLower && hasNumber && hasSpecial;
 
   const passwordsMatch =
     confirmPassword.length > 0 && password === confirmPassword;
 
+  // Tag management
   const handleAddInterest = (tag) => {
-    const trimmed = (tag || customInterest).trim();
+    const rawTag = tag || customInterest;
+    const trimmed = rawTag.trim();
     if (!trimmed) return;
 
-    if (researchInterests.some((item) => item.toLowerCase() === trimmed.toLowerCase())) {
-      setError(`"${trimmed}" is already added.`);
+    if (researchInterests.some((t) => t.toLowerCase() === trimmed.toLowerCase())) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        interests: `"${trimmed}" is already added.`,
+      }));
       return;
     }
 
     if (researchInterests.length >= 20) {
-      setError('You can add up to 20 research interests.');
+      setFieldErrors((prev) => ({
+        ...prev,
+        interests: 'Maximum 20 research interests allowed.',
+      }));
       return;
     }
 
     if (trimmed.length > 50) {
-      setError('Research interest cannot exceed 50 characters.');
+      setFieldErrors((prev) => ({
+        ...prev,
+        interests: 'Research interest cannot exceed 50 characters.',
+      }));
       return;
     }
 
-    setError('');
-    setResearchInterests([...researchInterests, trimmed]);
+    setFieldErrors((prev) => ({ ...prev, interests: '' }));
+    setResearchInterests((prev) => [...prev, trimmed]);
     setCustomInterest('');
   };
 
   const handleRemoveInterest = (tagToRemove) => {
-    setResearchInterests(researchInterests.filter((tag) => tag !== tagToRemove));
+    setResearchInterests((prev) => prev.filter((t) => t !== tagToRemove));
   };
 
   const handleKeyDownInterest = (e) => {
@@ -79,35 +125,75 @@ export default function Register() {
     }
   };
 
+  // Validation before submission
+  const validateForm = () => {
+    const errors = {
+      fullName: '',
+      email: '',
+      affiliation: '',
+      password: '',
+      confirmPassword: '',
+      interests: '',
+    };
+    let isValid = true;
+
+    if (!fullName.trim()) {
+      errors.fullName = 'Full name is required.';
+      isValid = false;
+    } else if (fullName.trim().length > 150) {
+      errors.fullName = 'Full name cannot exceed 150 characters.';
+      isValid = false;
+    }
+
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      errors.email = 'Email address is required.';
+      isValid = false;
+    } else {
+      const emailRegex = /^[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+\.)+[A-Za-z]{2,}$/;
+      if (!emailRegex.test(trimmedEmail)) {
+        errors.email = 'Please enter a valid email address.';
+        isValid = false;
+      }
+    }
+
+    if (!affiliation.trim()) {
+      errors.affiliation = 'Affiliation / institution is required.';
+      isValid = false;
+    } else if (affiliation.trim().length > 255) {
+      errors.affiliation = 'Affiliation cannot exceed 255 characters.';
+      isValid = false;
+    }
+
+    if (!password) {
+      errors.password = 'Password is required.';
+      isValid = false;
+    } else if (!isPasswordValid) {
+      errors.password =
+        'Password must be at least 8 characters and include uppercase, lowercase, number, and special character.';
+      isValid = false;
+    }
+
+    if (!confirmPassword) {
+      errors.confirmPassword = 'Confirm your password.';
+      isValid = false;
+    } else if (password !== confirmPassword) {
+      errors.confirmPassword = 'Passwords do not match.';
+      isValid = false;
+    }
+
+    setFieldErrors(errors);
+    return isValid;
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError('');
+    if (isSubmitting) return;
 
-    if (
-      !fullName.trim() ||
-      !email.trim() ||
-      !affiliation.trim() ||
-      !password ||
-      !confirmPassword ||
-      !role
-    ) {
-      setError('Please fill in all required fields.');
-      return;
-    }
+    setApiError('');
+    if (!validateForm()) return;
 
-    if (!isPasswordStrong) {
-      setError(
-        'Password must be at least 8 characters long and contain uppercase, lowercase, a number, and a special character.'
-      );
-      return;
-    }
-
-    if (password !== confirmPassword) {
-      setError('Passwords do not match.');
-      return;
-    }
-
-    setLoading(true);
+    setIsSubmitting(true);
     try {
       await register({
         full_name: fullName.trim(),
@@ -120,487 +206,447 @@ export default function Register() {
 
       setRegisteredEmail(email.trim());
     } catch (err) {
-      setError(err.response?.data?.error || 'Registration failed. Please try again.');
+      setApiError(
+        err.response?.data?.error || 'Registration failed. Please check your information and try again.'
+      );
     } finally {
-      setLoading(false);
+      setIsSubmitting(false);
     }
   };
 
+  // ─── Registration Success State ──────────────────────────────────────────
   if (registeredEmail) {
     return (
-      <div className="auth-shell">
-        <div className="auth-card auth-card-wide text-center">
-          <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shadow-lg text-3xl text-white">
-            ✉️
+      <AuthLayout
+        maxWidth="max-w-lg"
+        showBackToHome={false}
+      >
+        <div className="text-center py-2 space-y-6 animate-scaleUp">
+          <div className="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-500 flex items-center justify-center text-white shadow-xl shadow-emerald-500/25">
+            <MailCheck className="w-8 h-8" />
           </div>
-          <h2 className="auth-title !text-2xl mb-2">
-            Verify Your Email Address
-          </h2>
-          <p className="text-theme-secondary text-sm mb-4 leading-relaxed">
-            Your account has been created successfully! We sent a verification link to:
-          </p>
-          <div className="p-3 bg-violet-500/10 border border-violet-500/30 rounded-lg text-violet-300 font-semibold text-sm mb-6 break-all">
+
+          <div className="space-y-2">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight font-heading text-theme-main">
+              Verify Your Email
+            </h1>
+            <p className="text-sm text-theme-secondary leading-relaxed">
+              We have dispatched an activation link to your email address:
+            </p>
+          </div>
+
+          <div className="p-3.5 bg-violet-500/10 border border-violet-500/25 rounded-2xl text-violet-300 font-mono font-semibold text-sm break-all">
             {registeredEmail}
           </div>
-          <p className="text-theme-muted text-xs mb-6">
-            Please check your inbox and click the verification link to activate your account before logging in. If you don't see it, check your spam folder.
-          </p>
-          <div className="flex flex-col gap-3">
-            <Link
-              to="/login"
-              className="auth-submit"
+
+          <div className="p-4 rounded-2xl bg-theme-secondary border border-theme-subtle text-xs text-theme-muted space-y-1.5 text-left">
+            <p className="font-semibold text-theme-main">Next steps:</p>
+            <p>1. Open your inbox and click the verification button.</p>
+            <p>2. If you do not see the email within 2 minutes, check your spam folder.</p>
+            <p>3. The verification link remains valid for 24 hours.</p>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-3 pt-2">
+            <Button
+              variant="primary"
+              size="md"
+              className="flex-1"
+              onClick={() => navigate('/login')}
             >
-              Go to Sign In
-            </Link>
-            <Link
-              to={`/verify-email?email=${encodeURIComponent(registeredEmail)}`}
-              className="auth-secondary"
+              Sign In to Account
+            </Button>
+            <Button
+              variant="secondary"
+              size="md"
+              className="flex-1"
+              onClick={() =>
+                navigate(`/verify-email?email=${encodeURIComponent(registeredEmail)}`)
+              }
             >
-              Verify Token or Resend Link
-            </Link>
+              Enter Code or Resend
+            </Button>
           </div>
         </div>
-      </div>
+      </AuthLayout>
     );
   }
 
+  // ─── Registration Form ───────────────────────────────────────────────────
   return (
-    <div className="auth-shell">
-      {/* Decorative background blobs */}
-      <div className="hidden">
-        <div className="absolute -top-24 -left-24 w-72 h-72 bg-indigo-300 rounded-full mix-blend-multiply filter blur-3xl opacity-30 animate-pulse" />
-        <div className="absolute -bottom-24 -right-24 w-72 h-72 bg-purple-300 rounded-full mix-blend-multiply filter blur-3xl opacity-30 animate-pulse" />
-      </div>
+    <AuthLayout
+      title="Create Your Account"
+      subtitle="Join researchers and scholars in exploring, discussing, and collaborating on academic papers."
+      maxWidth="max-w-2xl"
+    >
+      {/* API Error Alert */}
+      {apiError && (
+        <div className="mb-6">
+          <AuthErrorAlert error={apiError} />
+        </div>
+      )}
 
-      <div className="auth-card auth-card-wide">
-        {/* Brand/Logo */}
-        <div className="flex justify-center mb-4">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center shadow-lg">
-            <span className="text-2xl">📄</span>
+      <form onSubmit={handleSubmit} noValidate className="space-y-6">
+        {/* Role Selection Tabs */}
+        <div className="space-y-2">
+          <label className="block text-xs font-semibold text-theme-secondary">
+            Account Type <span className="text-rose-500" aria-hidden="true">*</span>
+          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {/* Student Account */}
+            <button
+              type="button"
+              onClick={() => {
+                setRole('STUDENT');
+                if (apiError) setApiError('');
+              }}
+              className={`p-4 rounded-2xl border text-left transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+                role === 'STUDENT'
+                  ? 'bg-violet-500/10 border-violet-500 ring-1 ring-violet-500/40 shadow-sm'
+                  : 'bg-theme-secondary border-theme-strong hover:bg-theme-elevated hover:border-violet-400/40'
+              }`}
+            >
+              <div className="flex items-center justify-between mb-2">
+                <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
+                  <GraduationCap className="w-4 h-4" />
+                </div>
+                {role === 'STUDENT' && (
+                  <CheckCircle2 className="w-4 h-4 text-violet-400" />
+                )}
+              </div>
+              <p className="font-bold text-sm text-theme-main">Student</p>
+              <p className="text-xs text-theme-muted mt-0.5">
+                Read, bookmark, participate in discussions, and request paper access.
+              </p>
+            </button>
+
+            {/* Researcher Account */}
+            <button
+              type="button"
+              onClick={() => {
+                setRole('RESEARCHER');
+                if (apiError) setApiError('');
+              }}
+              className={`p-4 rounded-2xl border text-left transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+                role === 'RESEARCHER'
+                  ? 'bg-violet-500/10 border-violet-500 ring-1 ring-violet-500/40 shadow-sm'
+                  : 'bg-theme-secondary border-theme-strong hover:bg-theme-elevated hover:border-violet-400/40'
+              }`}
+            >
+              <div className="flex items-center justify-between mb-2">
+                <div className="w-8 h-8 rounded-xl bg-violet-500/15 text-violet-400 flex items-center justify-center">
+                  <Microscope className="w-4 h-4" />
+                </div>
+                {role === 'RESEARCHER' && (
+                  <CheckCircle2 className="w-4 h-4 text-violet-400" />
+                )}
+              </div>
+              <p className="font-bold text-sm text-theme-main">Researcher</p>
+              <p className="text-xs text-theme-muted mt-0.5">
+                Upload preprints, manage collections, approve access requests, and lead research groups.
+              </p>
+            </button>
+          </div>
+
+          {role === 'RESEARCHER' && (
+            <p className="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/25 p-2.5 rounded-xl animate-fadeIn">
+              <strong>Notice:</strong> Researcher accounts require an approved institutional email address (e.g. .edu, .ac.in, or affiliated research lab domain).
+            </p>
+          )}
+        </div>
+
+        {/* Name & Institutional Email Row */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <AuthInput
+            id="fullName"
+            name="fullName"
+            type="text"
+            label="Full Name"
+            placeholder="Dr. Eleanor Vance"
+            value={fullName}
+            onChange={(e) => {
+              setFullName(e.target.value);
+              if (fieldErrors.fullName)
+                setFieldErrors((prev) => ({ ...prev, fullName: '' }));
+            }}
+            error={fieldErrors.fullName}
+            iconLeft={User}
+            autoComplete="name"
+            maxLength={150}
+            required
+            disabled={isSubmitting}
+          />
+
+          <AuthInput
+            id="email"
+            name="email"
+            type="email"
+            label={
+              role === 'RESEARCHER'
+                ? 'Institutional Email'
+                : 'Email Address'
+            }
+            placeholder={
+              role === 'RESEARCHER' ? 'eleanor@university.edu' : 'eleanor@example.com'
+            }
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              if (fieldErrors.email)
+                setFieldErrors((prev) => ({ ...prev, email: '' }));
+            }}
+            error={fieldErrors.email}
+            iconLeft={Mail}
+            autoComplete="email"
+            maxLength={255}
+            required
+            disabled={isSubmitting}
+          />
+        </div>
+
+        {/* Affiliation / Institution */}
+        <AuthInput
+          id="affiliation"
+          name="affiliation"
+          type="text"
+          label="Affiliation / Academic Institution"
+          placeholder="e.g. Stanford University, MIT, Max Planck Institute, Oxford"
+          value={affiliation}
+          onChange={(e) => {
+            setAffiliation(e.target.value);
+            if (fieldErrors.affiliation)
+              setFieldErrors((prev) => ({ ...prev, affiliation: '' }));
+          }}
+          error={fieldErrors.affiliation}
+          iconLeft={Building2}
+          maxLength={255}
+          required
+          disabled={isSubmitting}
+        />
+
+        {/* Research Interests (Interactive Tag Picker) */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between text-xs">
+            <label
+              htmlFor="customInterestInput"
+              className="font-semibold text-theme-secondary"
+            >
+              Research Interests & Disciplines
+            </label>
+            <span className="text-theme-muted font-mono">
+              {researchInterests.length}/20 added
+            </span>
+          </div>
+
+          {/* Input & Add Button */}
+          <div className="flex gap-2">
+            <input
+              id="customInterestInput"
+              type="text"
+              value={customInterest}
+              onChange={(e) => setCustomInterest(e.target.value)}
+              onKeyDown={handleKeyDownInterest}
+              placeholder="Add field or sub-topic (e.g. Graph Neural Networks)"
+              maxLength={50}
+              disabled={isSubmitting || researchInterests.length >= 20}
+              className="flex-1 rounded-xl bg-theme-secondary border border-theme-strong px-3.5 py-2 text-sm text-theme-main placeholder:text-theme-muted focus:border-violet-500 focus:ring-2 focus:ring-violet-500/25 outline-none transition"
+            />
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              iconLeft={Plus}
+              onClick={() => handleAddInterest()}
+              disabled={
+                !customInterest.trim() ||
+                researchInterests.length >= 20 ||
+                isSubmitting
+              }
+            >
+              Add
+            </Button>
+          </div>
+
+          {fieldErrors.interests && (
+            <p className="text-xs text-rose-400 font-medium">
+              {fieldErrors.interests}
+            </p>
+          )}
+
+          {/* Selected Interest Chips */}
+          {researchInterests.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 p-3 rounded-2xl bg-theme-secondary/50 border border-theme-subtle">
+              {researchInterests.map((interest) => (
+                <span
+                  key={interest}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-violet-500/15 text-violet-300 border border-violet-500/30 animate-fadeIn"
+                >
+                  <span>{interest}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveInterest(interest)}
+                    className="hover:text-white rounded-full focus:outline-none cursor-pointer"
+                    aria-label={`Remove interest ${interest}`}
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+
+          {/* Quick Suggestions */}
+          <div className="space-y-1.5 pt-1">
+            <p className="text-[11px] text-theme-muted uppercase tracking-wider font-semibold">
+              Popular topics (click to add):
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {POPULAR_INTERESTS.filter(
+                (item) =>
+                  !researchInterests.some(
+                    (t) => t.toLowerCase() === item.toLowerCase()
+                  )
+              )
+                .slice(0, 8)
+                .map((topic) => (
+                  <button
+                    key={topic}
+                    type="button"
+                    onClick={() => handleAddInterest(topic)}
+                    disabled={isSubmitting || researchInterests.length >= 20}
+                    className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full border border-theme-subtle bg-theme-secondary hover:bg-theme-elevated text-theme-secondary hover:text-theme-main transition cursor-pointer disabled:opacity-40"
+                  >
+                    <Plus className="w-3 h-3 text-violet-400" />
+                    <span>{topic}</span>
+                  </button>
+                ))}
+            </div>
           </div>
         </div>
 
-        <h1 className="auth-title mb-1">
-          Create an Account
-        </h1>
-        <p className="text-center text-theme-muted text-sm mb-6">
-          Join <span className="font-semibold text-violet-400">Paper Explorer</span> today
-        </p>
-
-        {/* Error Alert */}
-        {error && (
-          <div className="flex items-start gap-2 auth-error mb-5">
-            <span className="text-base leading-none mt-0.5">⚠️</span>
-            <span>{error}</span>
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} noValidate>
-          {/* Role Selection */}
-          <div className="mb-5">
-            <label className="auth-label">
-              I am joining as a...
-            </label>
-            <div className="grid grid-cols-2 gap-3">
-              {/* STUDENT Option */}
-              <label
-                className={`cursor-pointer border-2 rounded-xl p-3 text-center transition duration-200 ${
-                  role === 'STUDENT'
-                    ? 'border-violet-500 bg-violet-500/10 shadow-sm'
-                    : 'border-theme-subtle hover:border-violet-400/50 hover:bg-theme-elevated'
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="role"
-                  value="STUDENT"
-                  checked={role === 'STUDENT'}
-                  onChange={(e) => setRole(e.target.value)}
-                  className="hidden"
-                />
-                <div className="text-xl">🎓</div>
-                <div className="font-semibold text-theme-main text-sm mt-1">
-                  Student
-                </div>
-                <div className="text-xs text-theme-muted mt-1">
-                  Learning & exploring
-                </div>
-              </label>
-
-              {/* RESEARCHER Option */}
-              <label
-                className={`cursor-pointer border-2 rounded-xl p-3 text-center transition duration-200 ${
-                  role === 'RESEARCHER'
-                    ? 'border-violet-500 bg-violet-500/10 shadow-sm'
-                    : 'border-theme-subtle hover:border-violet-400/50 hover:bg-theme-elevated'
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="role"
-                  value="RESEARCHER"
-                  checked={role === 'RESEARCHER'}
-                  onChange={(e) => setRole(e.target.value)}
-                  className="hidden"
-                />
-                <div className="text-xl">🔬</div>
-                <div className="font-semibold text-theme-main text-sm mt-1">
-                  Researcher
-                </div>
-                <div className="text-xs text-theme-muted mt-1">
-                  Publishing & collaborating
-                </div>
-              </label>
-            </div>
-            {role === 'RESEARCHER' && (
-              <div className="mt-2 text-xs bg-amber-500/10 border border-amber-500/30 text-amber-300 p-2.5 rounded-lg flex items-start gap-1.5">
-                <span className="font-bold text-sm leading-none mt-0.5">ℹ️</span>
-                <span>
-                  Researcher accounts require an approved institutional email address (e.g. university or research institution domain).
-                </span>
-              </div>
-            )}
-          </div>
-
-          {/* Full Name */}
-          <div className="mb-4">
-            <label
-              htmlFor="fullName"
-              className="auth-label"
-            >
-              Full Name <span className="text-red-500">*</span>
-            </label>
-            <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-theme-muted text-base">
-                👤
-              </span>
-              <input
-                id="fullName"
-                type="text"
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                placeholder="Dr. Jane Smith or Alex Doe"
-                autoComplete="name"
-                required
-                className="auth-input pl-10"
-              />
-            </div>
-          </div>
-
-          {/* Email */}
-          <div className="mb-4">
-            <label
-              htmlFor="email"
-              className="auth-label"
-            >
-              Email Address <span className="text-red-500">*</span>
-              {role === 'RESEARCHER' && (
-                <span className="text-xs font-normal text-violet-400 ml-1">
-                  (Institutional email)
-                </span>
-              )}
-            </label>
-            <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-theme-muted text-base">
-                ✉️
-              </span>
-              <input
-                id="email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder={role === 'RESEARCHER' ? 'jane@stanford.edu' : 'alex@example.com'}
-                autoComplete="email"
-                required
-                className="auth-input pl-10"
-              />
-            </div>
-          </div>
-
-          {/* Affiliation / Institution */}
-          <div className="mb-4">
-            <label
-              htmlFor="affiliation"
-              className="auth-label"
-            >
-              Affiliation / Institution <span className="text-red-500">*</span>
-            </label>
-            <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-theme-muted text-base">
-                🏛️
-              </span>
-              <input
-                id="affiliation"
-                type="text"
-                value={affiliation}
-                onChange={(e) => setAffiliation(e.target.value)}
-                placeholder="e.g. Stanford University, MIT, Oxford, IISc"
-                maxLength={255}
-                required
-                className="auth-input pl-10"
-              />
-            </div>
-          </div>
-
-          {/* Research Interests (Tags) */}
-          <div className="mb-5">
-            <div className="flex items-center justify-between mb-2">
-              <label
-                htmlFor="customInterest"
-                className="auth-label inline"
-              >
-                Research Interests
-              </label>
-              <span className="text-xs text-theme-muted">
-                {researchInterests.length}/20 added
-              </span>
-            </div>
-
-            {/* Input + Add button */}
-            <div className="flex gap-2 mb-2">
-              <input
-                id="customInterest"
-                type="text"
-                value={customInterest}
-                onChange={(e) => setCustomInterest(e.target.value)}
-                onKeyDown={handleKeyDownInterest}
-                placeholder="Type an interest and press Enter or Add"
-                maxLength={50}
-                className="auth-input flex-1"
-              />
+        {/* Password & Confirm Password Row */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <AuthInput
+            id="password"
+            name="password"
+            type={showPassword ? 'text' : 'password'}
+            label="Password"
+            placeholder="••••••••••••"
+            value={password}
+            onChange={(e) => {
+              setPassword(e.target.value);
+              if (fieldErrors.password)
+                setFieldErrors((prev) => ({ ...prev, password: '' }));
+            }}
+            error={fieldErrors.password}
+            iconLeft={Lock}
+            autoComplete="new-password"
+            maxLength={128}
+            required
+            disabled={isSubmitting}
+            actionRight={
               <button
                 type="button"
-                onClick={() => handleAddInterest()}
-                disabled={!customInterest.trim() || researchInterests.length >= 20}
-                className="px-4 py-2 bg-gradient-violet text-white text-sm font-medium rounded-lg hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition"
-              >
-                + Add
-              </button>
-            </div>
-
-            {/* Selected Tags Display */}
-            {researchInterests.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 p-2.5 bg-theme-secondary border border-theme-subtle rounded-lg mb-2.5">
-                {researchInterests.map((interest) => (
-                  <span
-                    key={interest}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-violet-500/15 text-violet-300 rounded-full text-xs font-medium"
-                  >
-                    <span>{interest}</span>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveInterest(interest)}
-                      aria-label={`Remove ${interest}`}
-                      className="hover:text-red-600 rounded-full focus:outline-none font-bold ml-0.5"
-                    >
-                      ×
-                    </button>
-                  </span>
-                ))}
-              </div>
-            )}
-
-            {/* Popular Suggestions */}
-            <div>
-              <p className="text-xs text-theme-muted mb-1.5">Suggested interests (click to add):</p>
-              <div className="flex flex-wrap gap-1.5">
-                {POPULAR_INTERESTS.filter(
-                  (item) => !researchInterests.some((t) => t.toLowerCase() === item.toLowerCase())
-                ).slice(0, 7).map((item) => (
-                  <button
-                    key={item}
-                    type="button"
-                    onClick={() => handleAddInterest(item)}
-                    disabled={researchInterests.length >= 20}
-                    className="text-xs px-2.5 py-1 border border-theme-subtle bg-theme-secondary hover:bg-violet-500/10 hover:border-violet-400/40 text-theme-secondary rounded-full transition disabled:opacity-50"
-                  >
-                    + {item}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Password */}
-          <div className="mb-3">
-            <label
-              htmlFor="password"
-              className="auth-label"
-            >
-              Password <span className="text-red-500">*</span>
-            </label>
-            <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-theme-muted text-base">
-                🔒
-              </span>
-              <input
-                id="password"
-                type={showPassword ? 'text' : 'password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                autoComplete="new-password"
-                required
-                className="auth-input pl-10 pr-11"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword((v) => !v)}
+                onClick={() => setShowPassword((prev) => !prev)}
+                className="p-1 text-theme-muted hover:text-theme-main transition-colors focus:outline-none cursor-pointer"
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-theme-muted hover:text-theme-secondary text-sm focus:outline-none"
               >
-                {showPassword ? '🙈' : '👁️'}
+                {showPassword ? (
+                  <EyeOff className="w-4 h-4" />
+                ) : (
+                  <Eye className="w-4 h-4" />
+                )}
               </button>
-            </div>
-          </div>
+            }
+          />
 
-          {/* Password Policy Guidelines */}
-          <div className="mb-4 p-3 bg-theme-secondary border border-theme-subtle rounded-lg text-xs space-y-1.5">
-            <p className="font-semibold text-theme-secondary mb-1">
-              Password requirements:
-            </p>
-            <div
-              className={`flex items-center gap-1.5 transition ${
-                isLengthValid
-                  ? 'text-emerald-600 font-medium'
-                  : 'text-theme-muted'
-              }`}
-            >
-              <span>{isLengthValid ? '✓' : '○'}</span>
-              <span>At least 8 characters long</span>
-            </div>
-            <div
-              className={`flex items-center gap-1.5 transition ${
-                hasUpper && hasLower
-                  ? 'text-emerald-600 font-medium'
-                  : 'text-theme-muted'
-              }`}
-            >
-              <span>{hasUpper && hasLower ? '✓' : '○'}</span>
-              <span>Both uppercase (A-Z) and lowercase (a-z) letters</span>
-            </div>
-            <div
-              className={`flex items-center gap-1.5 transition ${
-                hasNumber ? 'text-emerald-600 font-medium' : 'text-theme-muted'
-              }`}
-            >
-              <span>{hasNumber ? '✓' : '○'}</span>
-              <span>At least one number (0-9)</span>
-            </div>
-            <div
-              className={`flex items-center gap-1.5 transition ${
-                hasSpecial ? 'text-emerald-600 font-medium' : 'text-theme-muted'
-              }`}
-            >
-              <span>{hasSpecial ? '✓' : '○'}</span>
-              <span>At least one special character (!@#$%^&*)</span>
-            </div>
-          </div>
-
-          {/* Confirm Password */}
-          <div className="mb-5">
-            <label
-              htmlFor="confirmPassword"
-              className="auth-label"
-            >
-              Confirm Password <span className="text-red-500">*</span>
-            </label>
-            <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-theme-muted text-base">
-                🔒
-              </span>
-              <input
-                id="confirmPassword"
-                type={showConfirmPassword ? 'text' : 'password'}
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="••••••••"
-                autoComplete="new-password"
-                required
-                className={`w-full pl-10 pr-11 py-2.5 border auth-input text-theme-main placeholder-slate-400 focus:outline-none focus:ring-2 transition duration-200 ${
-                  confirmPassword.length === 0
-                    ? 'border-theme-strong focus:ring-violet-500 focus:border-transparent'
-                    : passwordsMatch
-                    ? 'border-emerald-400 focus:ring-emerald-500 focus:border-transparent'
-                    : 'border-red-300 focus:ring-red-500 focus:border-transparent'
-                }`}
-              />
+          <AuthInput
+            id="confirmPassword"
+            name="confirmPassword"
+            type={showConfirmPassword ? 'text' : 'password'}
+            label="Confirm Password"
+            placeholder="••••••••••••"
+            value={confirmPassword}
+            onChange={(e) => {
+              setConfirmPassword(e.target.value);
+              if (fieldErrors.confirmPassword)
+                setFieldErrors((prev) => ({ ...prev, confirmPassword: '' }));
+            }}
+            error={fieldErrors.confirmPassword}
+            iconLeft={Lock}
+            autoComplete="new-password"
+            maxLength={128}
+            required
+            disabled={isSubmitting}
+            actionRight={
               <button
                 type="button"
-                onClick={() => setShowConfirmPassword((v) => !v)}
+                onClick={() => setShowConfirmPassword((prev) => !prev)}
+                className="p-1 text-theme-muted hover:text-theme-main transition-colors focus:outline-none cursor-pointer"
                 aria-label={
                   showConfirmPassword ? 'Hide password' : 'Show password'
                 }
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-theme-muted hover:text-theme-secondary text-sm focus:outline-none"
               >
-                {showConfirmPassword ? '🙈' : '👁️'}
+                {showConfirmPassword ? (
+                  <EyeOff className="w-4 h-4" />
+                ) : (
+                  <Eye className="w-4 h-4" />
+                )}
               </button>
-            </div>
-            {confirmPassword.length > 0 && (
-              <p
-                className={`text-xs mt-1.5 ${
-                  passwordsMatch ? 'text-emerald-600' : 'text-red-600'
-                }`}
-              >
-                {passwordsMatch ? '✓ Passwords match' : '✗ Passwords do not match'}
-              </p>
-            )}
-          </div>
-
-          {/* Submit */}
-          <button
-            type="submit"
-            disabled={loading}
-            className="auth-submit"
-          >
-            {loading && (
-              <svg
-                className="animate-spin h-4 w-4 text-white"
-                xmlns="http://www.w3.org/2000/svg"
-                fill="none"
-                viewBox="0 0 24 24"
-              >
-                <circle
-                  className="opacity-25"
-                  cx="12"
-                  cy="12"
-                  r="10"
-                  stroke="currentColor"
-                  strokeWidth="4"
-                />
-                <path
-                  className="opacity-75"
-                  fill="currentColor"
-                  d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
-                />
-              </svg>
-            )}
-            {loading
-              ? 'Creating Account...'
-              : `Register as ${
-                  role === 'STUDENT' ? 'Student' : 'Researcher'
-                }`}
-          </button>
-        </form>
-
-        {/* Divider */}
-        <div className="flex items-center my-6">
-          <div className="flex-1 h-px bg-[var(--border-strong)]" />
-          <span className="px-3 text-xs text-theme-muted font-medium">OR</span>
-          <div className="flex-1 h-px bg-[var(--border-strong)]" />
+            }
+          />
         </div>
 
-        {/* Sign In CTA */}
-        <p className="text-center text-sm text-theme-secondary">
-          Already have an account?{' '}
+        {/* Live Password Match Confirmation */}
+        {confirmPassword.length > 0 && (
+          <div
+            className={`text-xs flex items-center gap-1.5 -mt-3 animate-fadeIn ${
+              passwordsMatch ? 'text-emerald-400' : 'text-rose-400'
+            }`}
+          >
+            {passwordsMatch ? (
+              <>
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Passwords match</span>
+              </>
+            ) : (
+              <span>Passwords do not match yet</span>
+            )}
+          </div>
+        )}
+
+        {/* Dynamic Password Strength Visualizer */}
+        <PasswordStrengthMeter password={password} />
+
+        {/* Register Submit Button */}
+        <Button
+          type="submit"
+          variant="primary"
+          size="lg"
+          loading={isSubmitting}
+          disabled={isSubmitting}
+          iconLeft={isSubmitting ? null : UserPlus}
+          className="w-full mt-4"
+        >
+          {isSubmitting
+            ? 'Creating your account...'
+            : `Complete Registration as ${
+                role === 'STUDENT' ? 'Student' : 'Researcher'
+              }`}
+        </Button>
+      </form>
+
+      {/* Return to Sign In */}
+      <div className="mt-8 pt-6 border-t border-theme-subtle text-center">
+        <p className="text-sm text-theme-secondary">
+          Already registered on ScholarSphere?{' '}
           <Link
             to="/login"
-            className="auth-link"
+            className="text-violet-400 hover:text-violet-300 font-bold transition-colors"
           >
-            Sign In
+            Sign in
           </Link>
         </p>
       </div>
-    </div>
+    </AuthLayout>
   );
 }

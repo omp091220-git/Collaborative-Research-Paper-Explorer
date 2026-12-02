@@ -34,10 +34,14 @@ const NotFoundPage = lazy(() => import('../pages/NotFoundPage/NotFoundPage'));
 // Route Suspense Loading Fallback
 function PageLoader() {
   return (
-    <div className="min-h-[50vh] flex flex-col items-center justify-center">
-      <Loader2 className="w-8 h-8 text-violet-400 animate-spin" />
-      <span className="mt-3 text-sm font-medium text-theme-secondary">
-        Loading view...
+    <div className="min-h-[50vh] flex flex-col items-center justify-center p-8 select-none animate-fadeIn">
+      <div className="relative mb-3">
+        <div className="w-10 h-10 rounded-2xl bg-violet-500/10 border border-violet-500/25 flex items-center justify-center text-violet-400 shadow-sm animate-pulse">
+          <Loader2 className="w-5 h-5 animate-spin" />
+        </div>
+      </div>
+      <span className="text-xs font-semibold uppercase tracking-wider text-theme-muted">
+        Loading workspace view...
       </span>
     </div>
   );
@@ -50,7 +54,7 @@ export default function AppRoutes() {
       <ErrorBoundary title="ScholarSphere Application Error">
         <Suspense fallback={<PageLoader />}>
           <Routes>
-            {/* Public Routes */}
+            {/* Public Auth & Marketing Routes */}
             <Route path="/" element={<LandingPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
