@@ -494,8 +494,7 @@ export default function PaperDetailsPage() {
           <PaperSummaryModal
             isOpen={summaryModalOpen}
             onClose={() => setSummaryModalOpen(false)}
-            paperId={paper.id}
-            paperTitle={paper.title}
+            paper={paper}
           />
         )}
 
