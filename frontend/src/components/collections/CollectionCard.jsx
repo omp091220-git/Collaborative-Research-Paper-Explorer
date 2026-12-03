@@ -31,7 +31,7 @@ export default function CollectionCard({ collection, onDelete, onSelect }) {
                   e.stopPropagation();
                   onDelete(collection);
                 }}
-                className="text-theme-muted hover:text-rose-400 p-1.5 rounded-lg hover:bg-rose-500/10 transition opacity-0 group-hover:opacity-100 cursor-pointer"
+                className="text-theme-muted hover:text-rose-400 p-1.5 rounded-lg hover:bg-rose-500/10 transition opacity-100 sm:opacity-0 sm:group-hover:opacity-100 cursor-pointer"
                 title="Delete Collection"
                 aria-label="Delete Collection"
               >
