@@ -101,6 +101,18 @@ export const defaultRepo = {
     );
     return res.rows.map((r) => r.tag_id);
   },
+
+  async findTagAliases() {
+    try {
+      const res = await pool.query(
+        `SELECT alias_name, alias_slug, canonical_tag_id
+         FROM tag_aliases`
+      );
+      return res.rows;
+    } catch {
+      return [];
+    }
+  },
 };
 
 let activeRepo = { ...defaultRepo };
@@ -246,7 +258,8 @@ export const scoreTagsDeterministically = ({
 
   for (const tag of candidateTags) {
     const cleanDesc = cleanTagDescription(tag.description);
-    const coreSurface = [tag.name, cleanDesc].filter(Boolean).join(' ');
+    const aliasText = Array.isArray(tag.aliases) ? tag.aliases.join(' ') : '';
+    const coreSurface = [tag.name, aliasText, cleanDesc].filter(Boolean).join(' ');
     const hierarchyContext = [
       ...(Array.isArray(tag.ancestors) ? tag.ancestors.map((a) => a.name) : []),
       ...(Array.isArray(tag.children_names) ? tag.children_names : []),
@@ -435,7 +448,10 @@ const requestGeminiTagSuggestions = async ({
   const catalog = candidateTags.map((t) => ({
     tag_id: t.id,
     name: t.name,
+    aliases: Array.isArray(t.aliases) && t.aliases.length > 0 ? t.aliases : undefined,
     hierarchy: t.hierarchy_path,
+    parent: t.parent_name || undefined,
+    children: Array.isArray(t.children_names) && t.children_names.length > 0 ? t.children_names : undefined,
     description: t.description || undefined,
   }));
 
@@ -482,18 +498,25 @@ const requestGeminiTagSuggestions = async ({
         generationConfig: {
           responseMimeType: 'application/json',
           temperature: 0.1,
-          maxOutputTokens: 1024,
+          maxOutputTokens: 2048,
         },
       }),
     }
   );
 
-  if (!response.ok) return null;
+  if (!response.ok) {
+    console.warn(`[AI Tag Suggestion] Gemini API returned HTTP ${response.status} for model ${model}`);
+    return null;
+  }
   const data = await response.json();
   const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
   if (!rawText) return null;
 
-  const parsed = JSON.parse(rawText);
+  const cleanedText = rawText
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/, '');
+  const parsed = JSON.parse(cleanedText);
   return Array.isArray(parsed?.suggestions) ? parsed.suggestions : null;
 };
 
@@ -547,7 +570,14 @@ export const suggestTagsForPaper = async ({
   }
 
   if (extractedContent.length < 300 && activeRepo.extractPaperPdfText) {
-    const pdfText = await activeRepo.extractPaperPdfText(paper);
+    let pdfPaper = paper;
+    if (!pdfPaper.file_path && !pdfPaper.imagekit_url && !pdfPaper.arxiv_id && activeRepo.findPaperById) {
+      const fullPaper = await activeRepo.findPaperById(paper.id || paperId);
+      if (fullPaper) {
+        pdfPaper = fullPaper;
+      }
+    }
+    const pdfText = await activeRepo.extractPaperPdfText(pdfPaper);
     if (pdfText) {
       extractedContent = [extractedContent, pdfText].filter(Boolean).join('\n').slice(0, MAX_CONTENT_CHARS);
     }
@@ -573,13 +603,26 @@ export const suggestTagsForPaper = async ({
     };
   }
 
-  // 3. Retrieve existing hierarchical tags & already-assigned tags
-  const [rawTags, assignedTagIds] = await Promise.all([
+  // 3. Retrieve existing hierarchical tags, aliases & already-assigned tags
+  const [rawTags, assignedTagIds, tagAliases] = await Promise.all([
     activeRepo.findAllExistingTags(userId),
     activeRepo.findAssignedTagIds(paper.id || paperId),
+    activeRepo.findTagAliases ? activeRepo.findTagAliases() : Promise.resolve([]),
   ]);
 
-  const enrichedTags = enrichTagsWithHierarchy(rawTags);
+  const aliasesByCanonicalId = new Map();
+  for (const row of Array.isArray(tagAliases) ? tagAliases : []) {
+    if (!row?.canonical_tag_id || !row?.alias_name) continue;
+    if (!aliasesByCanonicalId.has(row.canonical_tag_id)) {
+      aliasesByCanonicalId.set(row.canonical_tag_id, []);
+    }
+    aliasesByCanonicalId.get(row.canonical_tag_id).push(row.alias_name);
+  }
+
+  const enrichedTags = enrichTagsWithHierarchy(rawTags).map((t) => ({
+    ...t,
+    aliases: aliasesByCanonicalId.get(t.id) || [],
+  }));
   const assignedSet = new Set(assignedTagIds);
   const candidateTags = enrichedTags.filter((t) => !assignedSet.has(t.id));
   const tagByIdMap = new Map(enrichedTags.map((t) => [t.id, t]));
@@ -611,7 +654,8 @@ export const suggestTagsForPaper = async ({
       if (Array.isArray(rawAiSuggestions)) {
         source = 'gemini_ai';
       }
-    } catch {
+    } catch (err) {
+      console.warn('[AI Tag Suggestion] Gemini call failed; falling back to semantic matcher:', err?.message || 'unknown error');
       rawAiSuggestions = null;
     }
   }
@@ -624,6 +668,23 @@ export const suggestTagsForPaper = async ({
       assignedSet,
       limit
     );
+    // If Gemini returned invalid/hallucinated tag IDs that all failed validation, fall back deterministically
+    if (suggestions.length === 0 && rawAiSuggestions.length > 0) {
+      source = 'semantic_matcher';
+      const deterministic = scoreTagsDeterministically({
+        title,
+        abstract,
+        keywords,
+        extractedContent,
+        candidateTags,
+      });
+      suggestions = validateAndEnrichSuggestions(
+        deterministic,
+        tagByIdMap,
+        assignedSet,
+        limit
+      );
+    }
   } else {
     const deterministic = scoreTagsDeterministically({
       title,
