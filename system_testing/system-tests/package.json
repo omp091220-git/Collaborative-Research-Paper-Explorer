@@ -1,0 +1,22 @@
+{
+  "name": "crp-system-tests",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Automated system tests for the Collaborative Research Paper Explorer (Playwright, isolated test database)",
+  "type": "module",
+  "scripts": {
+    "db:check": "node tools/check-test-db.mjs",
+    "db:migrate": "cd ../backend && node --import ./src/test/setup.js src/scripts/migrate.js",
+    "cases:build": "node tools/build-workbook.mjs",
+    "test": "playwright test",
+    "test:desktop": "playwright test --project=desktop-chromium",
+    "test:mobile": "playwright test --project=mobile-chromium",
+    "test:headed": "playwright test --project=desktop-chromium --headed",
+    "report": "playwright show-report reports/html",
+    "report:excel": "node tools/results-workbook.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "exceljs": "^4.4.0"
+  }
+}
