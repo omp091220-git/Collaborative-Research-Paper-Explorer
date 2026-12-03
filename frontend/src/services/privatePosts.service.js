@@ -8,8 +8,12 @@ export default {
     return (await api.get(path(id), { signal })).data.post;
   },
   async create(body) {
-    return (await api.post("/posts", { ...body, visibility: "PRIVATE" })).data
-      .post;
+    return (
+      await api.post("/posts", {
+        ...body,
+        visibility: body?.visibility || "PRIVATE",
+      })
+    ).data.post;
   },
   async edit(id, body) {
     return (await api.patch(path(id), body)).data.post;

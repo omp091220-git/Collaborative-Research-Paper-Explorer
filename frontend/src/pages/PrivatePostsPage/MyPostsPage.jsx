@@ -12,6 +12,7 @@ export default function MyPostsPage() {
   const [result, setResult] = useState(null),
     [reload, setReload] = useState(0);
   const [creating, setCreating] = useState(false),
+    [visibility, setVisibility] = useState("PRIVATE"),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   useEffect(() => {
@@ -40,16 +41,32 @@ export default function MyPostsPage() {
     setBusy(true);
     setError("");
     const data = new FormData(event.currentTarget);
+    const selectedVisibility =
+      data.get("visibility") === "PUBLIC" ? "PUBLIC" : "PRIVATE";
     try {
       const post = await service.create({
         title: data.get("title"),
         content: data.get("content"),
+        visibility: selectedVisibility,
       });
-      navigate(`/posts/${post.id}`);
+      navigate(
+        selectedVisibility === "PUBLIC"
+          ? `/feed/${post.id}`
+          : `/posts/${post.id}`,
+      );
     } catch (e) {
       setError(getApiErrorMessage(e));
     } finally {
       setBusy(false);
+    }
+  }
+  function openCreate(nextVisibility) {
+    setError("");
+    if (creating && visibility === nextVisibility) {
+      setCreating(false);
+    } else {
+      setVisibility(nextVisibility);
+      setCreating(true);
     }
   }
   return (
@@ -63,7 +80,13 @@ export default function MyPostsPage() {
           <button onClick={() => setReload((n) => n + 1)}>Refresh posts</button>
           <button
             className="post-primary"
-            onClick={() => setCreating((v) => !v)}
+            onClick={() => openCreate("PUBLIC")}
+          >
+            New public post
+          </button>
+          <button
+            className="post-primary"
+            onClick={() => openCreate("PRIVATE")}
           >
             New private post
           </button>
@@ -77,9 +100,26 @@ export default function MyPostsPage() {
         <form
           onSubmit={create}
           className="p-5 rounded-2xl border border-theme-strong bg-theme-card space-y-4"
-          aria-label="New private post"
+          aria-label={
+            visibility === "PUBLIC" ? "New public post" : "New private post"
+          }
         >
-          <h2 className="font-bold">Create a private post</h2>
+          <h2 className="font-bold">
+            {visibility === "PUBLIC"
+              ? "Create a public post"
+              : "Create a private post"}
+          </h2>
+          <label>
+            Visibility
+            <select
+              name="visibility"
+              value={visibility}
+              onChange={(e) => setVisibility(e.target.value)}
+            >
+              <option value="PUBLIC">Public (visible to everyone)</option>
+              <option value="PRIVATE">Private (only you &amp; invited people)</option>
+            </select>
+          </label>
           <label>
             Post title
             <input name="title" minLength={3} maxLength={255} required />
@@ -100,7 +140,11 @@ export default function MyPostsPage() {
             </p>
           )}
           <button disabled={busy} className="post-primary">
-            {busy ? "Creating…" : "Create private post"}
+            {busy
+              ? "Creating…"
+              : visibility === "PUBLIC"
+                ? "Create public post"
+                : "Create private post"}
           </button>
         </form>
       )}

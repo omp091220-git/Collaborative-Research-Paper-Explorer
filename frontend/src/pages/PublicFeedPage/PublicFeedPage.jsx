@@ -9,11 +9,15 @@ import {
   ArrowRight,
   RefreshCw,
   FileText,
+  Plus,
 } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import feedService from '../../services/publicFeed.service';
 import { getApiErrorMessage } from '../../services/api';
 import Button from '../../components/common/Button';
 import ErrorState from '../../components/common/ErrorState';
+import Modal from '../../components/common/Modal';
 
 const pageSize = 12;
 const date = (value) =>
@@ -21,10 +25,18 @@ const date = (value) =>
     new Date(value),
   );
 export default function PublicFeedPage() {
+  const { user } = useAuth();
+  const { addToast } = useToast();
   const [params, setParams] = useSearchParams();
   const queryKey = params.toString();
   const [reload, setReload] = useState(0);
   const [result, setResult] = useState(null);
+  const [creating, setCreating] = useState(false);
+  const [postTitle, setPostTitle] = useState('');
+  const [postContent, setPostContent] = useState('');
+  const [postTags, setPostTags] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [createError, setCreateError] = useState('');
   const q = params.get('q') || '',
     tag = params.get('tag') || '',
     sort = params.get('sort') || 'newest';
@@ -75,6 +87,42 @@ export default function PublicFeedPage() {
     setParams(next);
   };
   const hasFilters = Boolean(q || tag || params.get('paperId'));
+  const closeCreateModal = () => {
+    if (submitting) return;
+    setCreating(false);
+    setCreateError('');
+  };
+  const handleCreatePost = async (event) => {
+    event.preventDefault();
+    setSubmitting(true);
+    setCreateError('');
+    const tags = postTags
+      .split(',')
+      .map((item) => item.trim().toLowerCase())
+      .filter(Boolean)
+      .slice(0, 10);
+    try {
+      await feedService.create({
+        title: postTitle,
+        content: postContent,
+        tags,
+      });
+      setCreating(false);
+      setPostTitle('');
+      setPostContent('');
+      setPostTags('');
+      addToast('Public post published!', 'success');
+      if (queryKey) {
+        setParams({});
+      } else {
+        setReload((v) => v + 1);
+      }
+    } catch (error) {
+      setCreateError(getApiErrorMessage(error, 'Could not publish public post.'));
+    } finally {
+      setSubmitting(false);
+    }
+  };
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -90,15 +138,29 @@ export default function PublicFeedPage() {
             Discover research ideas and updates shared publicly.
           </p>
         </div>
-        <Button
-          variant="outline"
-          iconLeft={RefreshCw}
-          onClick={() => setReload((v) => v + 1)}
-          disabled={loading}
-          className="min-h-11"
-        >
-          Refresh feed
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            iconLeft={RefreshCw}
+            onClick={() => setReload((v) => v + 1)}
+            disabled={loading}
+            className="min-h-11"
+          >
+            Refresh feed
+          </Button>
+          {user && (
+            <Button
+              iconLeft={Plus}
+              onClick={() => {
+                setCreateError('');
+                setCreating(true);
+              }}
+              className="min-h-11"
+            >
+              New public post
+            </Button>
+          )}
+        </div>
       </div>
       <form
         key={queryKey}
@@ -342,6 +404,90 @@ export default function PublicFeedPage() {
           )}
         </>
       )}
+      <Modal
+        isOpen={creating}
+        onClose={closeCreateModal}
+        title="Create a public post"
+        description="Share research ideas, notes, or updates publicly with students and researchers."
+      >
+        <form onSubmit={handleCreatePost} className="space-y-4">
+          <div>
+            <label
+              htmlFor="public-post-title"
+              className="block mb-1.5 text-xs font-semibold text-theme-main"
+            >
+              Post title
+            </label>
+            <input
+              id="public-post-title"
+              type="text"
+              value={postTitle}
+              onChange={(e) => setPostTitle(e.target.value)}
+              minLength={3}
+              maxLength={255}
+              required
+              placeholder="e.g. Key takeaways from Attention Is All You Need"
+              className="w-full min-h-11 rounded-xl border border-theme-strong bg-theme-main px-3 text-sm text-theme-main placeholder:text-theme-secondary focus:outline-none focus:ring-2 focus:ring-violet-500"
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="public-post-content"
+              className="block mb-1.5 text-xs font-semibold text-theme-main"
+            >
+              Post content
+            </label>
+            <textarea
+              id="public-post-content"
+              value={postContent}
+              onChange={(e) => setPostContent(e.target.value)}
+              minLength={5}
+              maxLength={25000}
+              rows={5}
+              required
+              placeholder="Write your public research post..."
+              className="w-full rounded-xl border border-theme-strong bg-theme-main p-3 text-sm text-theme-main placeholder:text-theme-secondary focus:outline-none focus:ring-2 focus:ring-violet-500"
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="public-post-tags"
+              className="block mb-1.5 text-xs font-semibold text-theme-main"
+            >
+              Topic tags (optional, comma-separated)
+            </label>
+            <input
+              id="public-post-tags"
+              type="text"
+              value={postTags}
+              onChange={(e) => setPostTags(e.target.value)}
+              placeholder="e.g. machine-learning, nlp, transformers"
+              className="w-full min-h-11 rounded-xl border border-theme-strong bg-theme-main px-3 text-sm text-theme-main placeholder:text-theme-secondary focus:outline-none focus:ring-2 focus:ring-violet-500"
+            />
+          </div>
+          {createError && (
+            <p
+              role="alert"
+              className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-400"
+            >
+              {createError}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={closeCreateModal}
+              disabled={submitting}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" loading={submitting}>
+              {submitting ? 'Publishing…' : 'Publish public post'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }
