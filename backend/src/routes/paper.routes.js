@@ -226,12 +226,18 @@ router.get(
       }
       conditions.push(`p.is_archived = FALSE`);
 
-      // Search term across title, abstract, authors, arxiv_id, publication_year
+      // Search term across title, abstract, authors, arxiv_id, publication_year, owner name, and topic tags
       const searchTerm = (search || q || "").trim();
       if (searchTerm) {
         const searchPattern = `%${searchTerm}%`;
         conditions.push(
-          `(p.title ILIKE $${valIdx} OR p.abstract ILIKE $${valIdx} OR p.arxiv_id ILIKE $${valIdx} OR p.authors::text ILIKE $${valIdx} OR p.publication_year::text ILIKE $${valIdx})`
+          `(p.title ILIKE $${valIdx}
+            OR p.abstract ILIKE $${valIdx}
+            OR p.arxiv_id ILIKE $${valIdx}
+            OR p.authors::text ILIKE $${valIdx}
+            OR p.publication_year::text ILIKE $${valIdx}
+            OR EXISTS (SELECT 1 FROM users u_search WHERE u_search.id = p.uploader_id AND u_search.full_name ILIKE $${valIdx})
+            OR EXISTS (SELECT 1 FROM paper_tag_assignments pta_search JOIN topic_tags tt_search ON tt_search.id = pta_search.tag_id WHERE pta_search.paper_id = p.id AND tt_search.name ILIKE $${valIdx}))`
         );
         values.push(searchPattern);
         valIdx++;
