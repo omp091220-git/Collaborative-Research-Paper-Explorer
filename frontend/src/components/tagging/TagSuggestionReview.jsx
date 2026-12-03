@@ -96,7 +96,7 @@ export default function TagSuggestionReview({
         <div>
           <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-purple-600 dark:text-purple-400" />
-            <span>AI Tag Suggestions (FR-23)</span>
+            <span>AI Tag Suggestions</span>
             <Badge variant="purple" size="xs">
               {suggestions.length}
             </Badge>
@@ -226,6 +226,13 @@ export default function TagSuggestionReview({
                     </div>
                   )}
                 </div>
+
+                {/* Reasoning or Duplicate Warning */}
+                {!isDuplicate && s.reasoning && (
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                    {s.reasoning}
+                  </p>
+                )}
 
                 {/* Duplicate / Equivalence Warning */}
                 {isDuplicate && (

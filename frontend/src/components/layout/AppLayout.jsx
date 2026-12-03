@@ -54,7 +54,7 @@ export default function AppLayout() {
 
   if (isReadingWorkspace) {
     return (
-      <div className="h-screen w-screen overflow-hidden bg-theme-main text-theme-main antialiased flex flex-col">
+      <div className="h-screen w-full overflow-hidden bg-theme-main text-theme-main antialiased flex flex-col">
         <main className="flex-1 flex flex-col min-w-0 h-full w-full overflow-hidden p-0 m-0">
           <ErrorBoundary title="ScholarSphere Research Workspace Error">
             <Suspense fallback={<ContentLoader />}>

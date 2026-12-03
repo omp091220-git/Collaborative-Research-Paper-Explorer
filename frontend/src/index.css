@@ -87,17 +87,18 @@ html.dark {
     border-color: var(--border-subtle);
   }
 
-  html, body {
-    background-color: var(--bg-main);
-    color: var(--text-main);
-    font-family: var(--font-sans);
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-    scroll-behavior: smooth;
-    margin: 0;
-    padding: 0;
-  }
+html, body {
+  background-color: var(--bg-main);
+  color: var(--text-main);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  scroll-behavior: smooth;
+  overflow-x: clip;
+  margin: 0;
+  padding: 0;
+}
 
   h1, h2, h3, h4, h5, h6 {
     font-family: var(--font-heading);
@@ -195,19 +196,37 @@ html:not(.dark) ::-webkit-scrollbar-thumb {
     -webkit-text-fill-color: transparent;
   }
 
+  html:not(.dark) .text-gradient-premium {
+    background: linear-gradient(135deg, #1E1B4B 0%, #6D28D9 55%, #0891B2 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
   /* Glassmorphism */
   .glass-card {
-    background: rgba(27, 29, 43, 0.7);
+    background: rgba(27, 29, 43, 0.78);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--border-subtle);
+  }
+
+  html:not(.dark) .glass-card {
+    background: rgba(255, 255, 255, 0.88);
   }
 
   .glass-nav {
-    background: rgba(16, 17, 27, 0.85);
+    background: rgba(16, 17, 27, 0.86);
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  html:not(.dark) .glass-nav {
+    background: rgba(255, 255, 255, 0.9);
+  }
+
+  .hover-theme:hover {
+    background-color: var(--hover-surface);
   }
 
   /* Glow Effects */

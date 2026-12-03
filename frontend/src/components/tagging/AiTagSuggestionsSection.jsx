@@ -61,7 +61,6 @@ export default function AiTagSuggestionsSection({
     if (!paper?.id) return;
     setLoading(true);
     setError(null);
-    setRejectedIds(new Set());
     try {
       const res = await paperTagsService.suggestTagsForPaper(paper.id);
       setSuggestions(Array.isArray(res?.suggestions) ? res.suggestions : []);
@@ -214,9 +213,9 @@ export default function AiTagSuggestionsSection({
                     </span>
                   </div>
 
-                  {s.description && (
-                    <p className="text-xs text-theme-muted line-clamp-1">
-                      {s.description}
+                  {(s.reason || s.description) && (
+                    <p className="text-xs text-theme-muted line-clamp-2">
+                      {s.reason || s.description}
                     </p>
                   )}
                 </div>

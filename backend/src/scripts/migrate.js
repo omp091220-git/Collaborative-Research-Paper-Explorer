@@ -42,6 +42,7 @@ export async function runMigrations() {
     '20261130_google_avatar.sql',
     '20261202_post_likes.sql',
     '20261202_post_comments.sql',
+    '20261203_taxonomy_expansion.sql',
     '20261203_imagekit_pdf_storage.sql',
   ];
   // Optionally run only one explicitly selected migration.
