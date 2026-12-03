@@ -38,6 +38,7 @@ const ProfilePage = lazy(() => import('../pages/ProfilePage/ProfilePage'));
 const SettingsPage = lazy(() => import('../pages/SettingsPage/SettingsPage'));
 const ResearcherSearchPage = lazy(() => import('../pages/ResearcherSearchPage/ResearcherSearchPage'));
 const ResearcherProfilePage = lazy(() => import('../pages/ResearcherProfilePage/ResearcherProfilePage'));
+const DirectMessaging = lazy(() => import('../components/DirectMessaging'));
 const AdminMonitoringPage = lazy(() => import('../pages/AdminMonitoringPage/AdminMonitoringPage'));
 const NotFoundPage = lazy(() => import('../pages/NotFoundPage/NotFoundPage'));
 
@@ -109,6 +110,7 @@ export default function AppRoutes() {
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/researchers" element={<ResearcherSearchPage />} />
               <Route path="/researchers/:id" element={<ResearcherProfilePage />} />
+              <Route path="/messages" element={<DirectMessaging />} />
 
               {/* Admin Protected Routes */}
               <Route

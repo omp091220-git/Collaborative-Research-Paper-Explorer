@@ -21,6 +21,7 @@ import {
   KeyRound,
   GraduationCap,
   Globe,
+  MessageCircle,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useLibrary } from '../../context/LibraryContext';
@@ -75,6 +76,8 @@ export default function Sidebar({ isOpen, onClose, collapsed, onCollapsedChange 
     },
     { name: 'Collaborations', href: '/collaborations', icon: Users2 },
     { name: 'Discussions', href: '/discussions', icon: MessageSquare },
+    { name: 'Messages', href: '/messages', icon: MessageCircle },
+    { name: 'Researchers', href: '/researchers', icon: GraduationCap },
     { name: 'My Requests', href: '/access-requests', icon: KeyRound },
     { name: 'Settings', href: '/settings', icon: Settings },
   ];
@@ -100,6 +103,7 @@ export default function Sidebar({ isOpen, onClose, collapsed, onCollapsedChange 
     },
     { name: 'Collaborations', href: '/collaborations', icon: Users2 },
     { name: 'Discussions', href: '/discussions', icon: MessageSquare },
+    { name: 'Messages', href: '/messages', icon: MessageCircle },
     { name: 'Researchers', href: '/researchers', icon: GraduationCap },
     { name: 'Topic Taxonomy', href: '/taxonomy', icon: FolderTree },
     { name: 'Paper Tagging', href: '/tagging', icon: Tag },

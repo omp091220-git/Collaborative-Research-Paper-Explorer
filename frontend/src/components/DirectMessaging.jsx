@@ -1,11 +1,19 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import directMessageService from '../services/directMessage.service';
 
 export default function DirectMessaging() {
   const { user } = useAuth();
+  const { addToast } = useToast();
+  const [searchParams] = useSearchParams();
+  const targetConversationId = searchParams.get('conversationId');
 
   const [conversations, setConversations] = useState([]);
+  const [incomingRequests, setIncomingRequests] = useState([]);
+  const [actingRequestId, setActingRequestId] = useState(null);
   const [activeConversation, setActiveConversation] = useState(null);
   const [messages, setMessages] = useState([]);
   const [loadingConversations, setLoadingConversations] = useState(true);
@@ -87,22 +95,34 @@ export default function DirectMessaging() {
     []
   );
 
+  // Fetch incoming chat requests
+  const fetchChatRequests = useCallback(async () => {
+    try {
+      const data = await directMessageService.listRequests();
+      setIncomingRequests(data.incoming || []);
+    } catch {
+      // Ignore background poll failures
+    }
+  }, []);
+
   // Initial load
   useEffect(() => {
-    fetchConversations();
-  }, [fetchConversations]);
+    fetchConversations(targetConversationId);
+    fetchChatRequests();
+  }, [fetchConversations, fetchChatRequests, targetConversationId]);
 
   // Periodic polling for new messages & unread counts every 5 seconds
   useEffect(() => {
     const interval = setInterval(() => {
       fetchConversations();
+      fetchChatRequests();
       if (activeConversation?.id) {
         fetchMessages(activeConversation.id, true);
       }
     }, 5000);
 
     return () => clearInterval(interval);
-  }, [fetchConversations, fetchMessages, activeConversation?.id]);
+  }, [fetchConversations, fetchChatRequests, fetchMessages, activeConversation?.id]);
 
   // When active conversation changes, fetch its messages
   useEffect(() => {
@@ -142,27 +162,74 @@ export default function DirectMessaging() {
     handleSearchUsers('');
   };
 
-  // Start chat with selected user
+  // Send chat request (or open existing chat) with selected user
   const handleSelectUserToChat = async (recipient) => {
     setInitiatingChat(true);
     setError(null);
     try {
-      const res = await axios.post(
-        '/api/direct-messages/conversations',
-        { recipientId: recipient.id },
-        { withCredentials: true }
-      );
-      const conversation = res.data.conversation;
+      const res = await directMessageService.sendRequest(recipient.id);
       setShowNewChatModal(false);
-      await fetchConversations(conversation.id);
-      setActiveConversation(conversation);
-      setMobileView('chat');
+      if (res.conversationId) {
+        await fetchConversations(res.conversationId);
+        setMobileView('chat');
+        addToast({
+          type: 'success',
+          title: 'Chat Ready',
+          message: `Opened conversation with ${recipient.full_name}.`,
+        });
+      } else {
+        addToast({
+          type: 'success',
+          title: res.alreadyPending ? 'Request Already Pending' : 'Chat Request Sent',
+          message: res.alreadyPending
+            ? `Waiting for ${recipient.full_name} to accept your request.`
+            : `Sent a chat request to ${recipient.full_name}.`,
+        });
+      }
     } catch (err) {
       setError(
-        err.response?.data?.error || 'Failed to initiate conversation.'
+        err.response?.data?.error || 'Failed to send chat request.'
       );
     } finally {
       setInitiatingChat(false);
+    }
+  };
+
+  const handleAcceptRequest = async (reqItem) => {
+    if (actingRequestId) return;
+    setActingRequestId(reqItem.id);
+    try {
+      const res = await directMessageService.acceptRequest(reqItem.id);
+      setIncomingRequests((prev) => prev.filter((r) => r.id !== reqItem.id));
+      await fetchConversations(res?.conversation?.id);
+      setMobileView('chat');
+      addToast({
+        type: 'success',
+        title: 'Chat Request Accepted',
+        message: `You can now chat with ${reqItem.other_user_name}.`,
+      });
+    } catch (err) {
+      setError(err.response?.data?.error || 'Failed to accept chat request.');
+    } finally {
+      setActingRequestId(null);
+    }
+  };
+
+  const handleDeclineRequest = async (reqItem) => {
+    if (actingRequestId) return;
+    setActingRequestId(reqItem.id);
+    try {
+      await directMessageService.declineRequest(reqItem.id);
+      setIncomingRequests((prev) => prev.filter((r) => r.id !== reqItem.id));
+      addToast({
+        type: 'info',
+        title: 'Chat Request Declined',
+        message: `Declined chat request from ${reqItem.other_user_name}.`,
+      });
+    } catch (err) {
+      setError(err.response?.data?.error || 'Failed to decline chat request.');
+    } finally {
+      setActingRequestId(null);
     }
   };
 
@@ -293,6 +360,56 @@ export default function DirectMessaging() {
               className="w-full px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 placeholder-slate-400 text-slate-800"
             />
           </div>
+
+          {/* Incoming Pending Chat Requests */}
+          {incomingRequests.length > 0 && (
+            <div className="border-b border-indigo-200 bg-indigo-50/70 p-3 space-y-2">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">
+                Chat Requests ({incomingRequests.length})
+              </p>
+              <div className="space-y-2 max-h-44 overflow-y-auto">
+                {incomingRequests.map((reqItem) => {
+                  const busy = actingRequestId === reqItem.id;
+                  return (
+                    <div
+                      key={reqItem.id}
+                      className="rounded-xl bg-white border border-indigo-100 p-2.5 shadow-xs space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-slate-800 truncate">
+                            {reqItem.other_user_name}
+                          </p>
+                          <p className="text-[10px] text-slate-500 truncate">
+                            {reqItem.other_user_role || 'USER'}
+                            {reqItem.other_user_affiliation ? ` · ${reqItem.other_user_affiliation}` : ''}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleAcceptRequest(reqItem)}
+                          className="flex-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold transition cursor-pointer disabled:opacity-50"
+                        >
+                          {busy ? 'Working...' : 'Accept'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleDeclineRequest(reqItem)}
+                          className="flex-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-600 text-[11px] font-semibold transition cursor-pointer disabled:opacity-50"
+                        >
+                          Decline
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Conversations Scrollable Area */}
           <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
