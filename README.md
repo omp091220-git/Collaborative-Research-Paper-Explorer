@@ -1,1108 +1,797 @@
-# 📚 Collaborative Research Paper Explorer
+# Collaborative Research Paper Explorer (CRP)
 
-### Discover. Organize. Collaborate. Research Smarter.
+A web application for uploading, organising, annotating, discussing and sharing academic research papers. Users sign in with role-based accounts, upload or import PDFs, annotate them, collaborate with other users on a per-paper basis, generate AI-assisted summaries and tag suggestions, and publish posts to a public feed.
 
-A collaborative platform that brings students, researchers, and academic communities together in one place to discover research papers, manage academic resources, share knowledge, and collaborate on research activities.
+This is an academic software-engineering project. This README describes what the repository contains as of the last source inspection. Sections state explicitly which features are fully implemented, partially implemented, or only planned.
 
----
-
-## 📌 Table of Contents
-
-1. [About the Project](#-about-the-project)
-2. [Why This Project?](#-why-this-project)
-3. [Key Features](#-key-features)
-4. [User Roles](#-user-roles)
-5. [Technology Stack](#-technology-stack)
-6. [How the Application Works](#-how-the-application-works)
-7. [Project Structure](#-project-structure)
-8. [Getting Started](#-getting-started)
-9. [Environment Configuration](#-environment-configuration)
-10. [Running the Application](#-running-the-application)
-11. [API Overview](#-api-overview)
-12. [Database](#-database)
-13. [Security](#-security)
-14. [Running Tests](#-running-tests)
-15. [Git Workflow](#-git-workflow)
-16. [Troubleshooting](#-troubleshooting)
-17. [Future Enhancements](#-future-enhancements)
-18. [Contributing](#-contributing)
+> **Repository:** <https://github.com/omp091220-git/Collaborative-Research-Paper-Explorer>
 
 ---
 
-## 🔍 About the Project
+## Table of Contents
 
-**Collaborative Research Paper Explorer** is a full-stack web application designed to make academic research more organized, accessible, and collaborative.
-
-Students and researchers often use multiple platforms to find research papers, manage references, communicate with other researchers, and organize their academic work.
-
-Our platform aims to bring these activities together into a single environment.
-
-Users can discover research papers, maintain personal research collections, write collaborative annotations, explore researcher profiles, participate in research groups, and use AI-powered tools to better understand and organize academic content.
-
-The application follows a modular client-server architecture, with a React frontend, Node.js and Express backend, and PostgreSQL database.
-
-## 💡 Why This Project?
-
-Research is not just about finding academic papers. It also involves understanding their content, organizing information, sharing ideas, and collaborating with others.
-
-This project addresses these challenges by providing:
-
-- A centralized platform for managing academic research.
-- Tools for organizing and understanding research papers.
-- Collaborative annotations and research groups.
-- Researcher discovery and community interaction.
-- AI-assisted summaries and content organization.
-- Secure user accounts with role-based access.
-
-The overall goal is to make the research process more efficient and encourage knowledge sharing within academic communities.
+1. [Project Introduction](#1-project-introduction)
+2. [Features](#2-features)
+3. [Screenshots and UI Preview](#3-screenshots-and-ui-preview)
+4. [Technology Stack](#4-technology-stack)
+5. [System Architecture](#5-system-architecture)
+6. [Directory Structure](#6-directory-structure)
+7. [Installation and Setup](#7-installation-and-setup)
+8. [Environment Variables](#8-environment-variables)
+9. [Database Design](#9-database-design)
+10. [API Documentation](#10-api-documentation)
+11. [Authentication and Authorization](#11-authentication-and-authorization)
+12. [PDF Processing and Asset Extraction](#12-pdf-processing-and-asset-extraction)
+13. [Testing and CI/CD](#13-testing-and-cicd)
+14. [Security Considerations](#14-security-considerations)
+15. [Known Limitations](#15-known-limitations)
+16. [Future Improvements](#16-future-improvements)
+17. [Troubleshooting](#17-troubleshooting)
+18. [Contributing and Git Workflow](#18-contributing-and-git-workflow)
+19. [Contributors](#19-contributors)
+20. [License](#20-license)
 
 ---
 
-## ✨ Key Features
+## 1. Project Introduction
 
-### 1. 🔐 Authentication and Account Management
+**Problem.** Research papers, personal notes, discussions and reading lists are usually scattered across separate tools. CRP puts them in one place: a shared library of PDFs with annotations, per-paper collaboration, tagging, summaries and a social layer for researchers.
 
-Provides a secure account management system.
+**Intended users** (the three roles defined in the database and code):
 
-- User registration and login.
-- Email verification.
-- Forgot-password and password-reset functionality.
-- JWT-based authentication.
-- Secure cookie handling.
-- Logout and session invalidation.
-- Automatic session expiration.
-- Institutional Single Sign-On (SSO).
-- User profile management.
-
-### 2. 👥 Role-Based Access Control
-
-The application supports three main user roles.
-
-- **System Admin:** Manages the platform and monitors system resources.
-- **Researcher:** Manages research activities, papers, collections, and collaborations.
-- **Student:** Discovers academic resources and participates in research activities.
-
-Permissions are checked on the backend to prevent unauthorized access to protected functionality.
-
-The student experience is read-only for paper annotations and discussions. Students can still read accessible papers, generate permitted summaries, export saved research, and use personal collections. Paper ownership/collaborator permissions and private social-post permissions are checked separately.
-
-### 3. 📄 Research Paper Management
-
-Provides a centralized space for managing academic papers.
-
-- Upload and manage research papers.
-- Browse available research papers.
-- Access paper metadata.
-- Organize research materials.
-- Maintain personal research collections.
-- Retrieve paper information through backend APIs.
-- Import papers from arXiv and view their available metadata.
-- Set paper visibility and manage owner-controlled access requests.
-- Approve, reject, cancel, or revoke paper access through the applicable request/collaborator workflows.
-- Extract and view figures/tables using the background PDF extraction pipeline and status APIs.
-
-### 4. 📝 Collaborative Annotations
-
-Allows users to share their thoughts and observations about research papers.
-
-- Create annotations.
-- View existing annotations.
-- Edit annotations.
-- Delete annotations.
-- Support collaborative research activities.
-- Read papers alongside research notes in the split-pane reader.
-- Render Markdown and LaTeX in supported annotation/note views.
-- Explore recorded references, forward citations, and co-citation clusters in the interactive citation graph.
-
-Paper viewing, annotation, editing, and management depend on the current user's role and paper access. Being allowed to read a paper does not automatically permit editing it.
-
-This makes it easier for researchers to discuss important findings and exchange ideas.
-
-### 5. 🤖 AI-Powered Research Assistance
-
-AI integration helps users understand and organize research content.
-
-- Generate summaries of research papers.
-- Suggest relevant tags based on paper content.
-- Recommend existing tags.
-- Suggest new tags when appropriate.
-- Improve paper organization and discoverability.
-- Choose Comprehensive, Brief / Executive, Technical Depth, or Plain English summaries.
-- View Background, Methodology, Results, and Limitations with original PDF source references.
-- Reuse persisted summary jobs/caches and retain previously saved results when a provider request fails.
-- Review tag suggestions in the paper-tagging interface, accept or reject them, and check for duplicates before creating tags.
-- Use hierarchical topic tags, paper/section/passage assignments, tag consolidation, and section-based literature recommendations.
-
-Structured summaries use the configured Gemini model. The current extraction limits are 150 pages, 500,000 text characters, and 50,000 source passages, with a 1,500,000-character serialized source-evidence limit. Provider limits and availability can still prevent generation; retries use bounded backoff.
-
-### 6. 📑 Research Summary Export
-
-Users can generate and export research summaries.
-
-- Generate summaries of research papers.
-- Export summaries as PDF documents.
-- Include paper titles and author information.
-- Include citations and source information in exported summaries.
-- Download research exports as Markdown (`.md`), BibTeX (`.bib`), or annotated PDF (`.pdf`).
-- Preserve saved annotations, section tags, citations, source coordinates, and available saved summary perspectives.
-- Keep original PDF pages and append a readable research report; include embedded research notes and bibliography for compatible PDF readers.
-
-Research exports use saved content and do not call AI. A successfully saved technical summary is included alongside other saved perspectives; pending or failed generations are not included. Markdown/BibTeX do not require an original PDF or Gemini key; annotated PDFs require the original file.
-
-The separate summary-PDF endpoint uses the latest legacy `paper_summaries` record, or an explicitly marked abstract fallback when available. Use the research export for combined structured summaries.
-
-### 7. 🌐 Researcher Discovery and Social Features
-
-Encourages interaction between members of the research community.
-
-- Search for researcher profiles.
-- View researcher information.
-- Discover researchers and their published paper counts.
-- Create and share posts.
-- Support public and private account visibility.
-- Control individual post visibility.
-- Browse the public feed at `/feed`, including guest access, text search, topic/paper filters, sorting, and pagination (FR-26).
-- Exclude private posts and posts belonging to private accounts from public feeds/search, including direct public-detail requests.
-- Find owned posts and private posts shared with you at `/posts` (FR-30).
-- Create private posts and grant selected registered users READ or WRITE permission; change or revoke access.
-- Allow WRITE collaborators to edit title, content, and tags while reserving sharing, visibility, linked-paper changes, and deletion for the owner/current administrator.
-- Discover external publication candidates through arXiv and Crossref alongside stored platform publications.
-
-Private accounts can create only private posts; public accounts may choose public or private posts (FR-25). The backend enforces these rules and rechecks permissions on protected requests, including after access is revoked. Sharing a post does not grant access to its linked paper.
-
-Researcher publication results/counts depend on stored data, author-name matching, and external source availability; they are not a verified worldwide total. Share posts (FR-29) allows sharing public posts via shareable links or in-platform references while strictly preventing unauthorized disclosure of private posts; post likes/comments (FR-27–FR-28) remain separate interactions.
-
-### 8. 💬 Collaborative Messaging and Groups
-
-Provides tools for group-based academic collaboration.
-
-- Create research groups.
-- Join existing groups.
-- Collaborate with group members.
-- Communicate within research groups.
-- Participate in academic discussions.
-- Send private one-to-one messages through direct conversations (FR-31).
-- Discover/join groups according to public/private membership and approval rules (FR-32–FR-34).
-- Restrict conversation and group-message access to authorized participants/current members.
-
-### 9. 🛡️ Administrator Monitoring
-
-Provides system administrators with visibility into important application resources.
-
-- Storage utilization and quotas.
-- Redis queue monitoring.
-- AI API token consumption.
-- AI API usage and associated costs.
-- Resource utilization and monitoring alerts.
-- Storage forecasting, system diagnostics, and GenAI audit-report downloads.
-
-Monitoring reports depend on the configuration and telemetry available to the server; Redis is optional.
-
-Some monitoring capabilities require additional environment configuration.
-
----
-
-## 👤 User Roles
-
-| Role | Description |
+| Role | Purpose |
 |---|---|
-| SYSTEM_ADMIN | Responsible for platform administration, monitoring, and system management. |
-| RESEARCHER | Can manage papers, research collections, and collaborative activities. |
-| STUDENT | Can discover research papers, explore academic resources, and participate in collaboration. |
+| `STUDENT` | Default account type. Can browse, read, annotate, comment and star papers. |
+| `RESEARCHER` | Everything a student can do, plus uploading and importing papers (see [Section 11](#11-authentication-and-authorization)). |
+| `SYSTEM_ADMIN` | Platform administration and monitoring. This role cannot be created through a plain `INSERT` (blocked by a database trigger). |
 
-Each role has different permissions depending on its responsibilities.
+**Repository layout at a glance:** a React single-page application (`frontend/`), an Express REST API (`backend/`), PostgreSQL migrations (`backend/migrations/`) and a separate system-testing framework (`system_testing/`).
 
 ---
 
-## 🛠️ Technology Stack
+## 2. Features
 
-The project uses the following technologies:
+Status legend: **Implemented** = routes, services and (where applicable) UI pages exist in the source. **Partial** = implemented with a noted gap or dependence on configuration. Features were assessed by reading the source and the automated test suites; they were **not** all exercised manually for this README.
 
-| Component | Technology | Purpose |
+### 2.1 Authentication and accounts
+
+| Feature | Status | Notes |
 |---|---|---|
-| Frontend | React.js | Building the user interface |
-| Build Tool | Vite | Frontend development and bundling |
-| Routing | React Router | Managing application navigation |
-| Styling | Tailwind CSS | Designing the interface |
-| Backend | Node.js | Server-side runtime |
-| Backend Framework | Express.js | Building backend APIs |
-| Database | PostgreSQL | Storing application data |
-| Authentication | JWT | Managing authenticated requests |
-| Password Security | bcryptjs | Password hashing |
-| Email Services | Gmail API (OAuth 2.0) | Transactional email delivery |
-| Authentication Integration | OAuth / OIDC | Institutional authentication |
-| API Architecture | REST APIs | Frontend-backend communication |
-| Testing | Node.js Test Runner, Supertest, Playwright / Chromium | Backend/API tests and automated desktop/mobile browser checks |
-| Version Control | Git and GitHub | Collaborative development |
-| AI Integration | Configurable GenAI services | AI-powered research assistance |
-| Queue Monitoring | Redis (optional) | Queue and resource monitoring |
+| Registration, login, logout | Implemented | bcrypt-hashed passwords, JWT, server-side sessions |
+| Email verification, resend verification | Implemented | Delivery depends on `EMAIL_SERVICE_MODE` (see below) |
+| Forgot / reset password | Implemented | Hashed, single-use, 15-minute tokens |
+| Institutional email-domain restriction | Implemented | `ALLOWED_EMAIL_DOMAINS` |
+| Google / OIDC single sign-on | Partial | Only active when OIDC/Google credentials are configured |
+| Session idle timeout and revocation | Implemented | 30-minute inactivity by default |
+| Profile and account-type management | Implemented | `/api/auth/profile`, `/api/users/me/account-type` |
+
+### 2.2 Paper management
+
+| Feature | Status | Notes |
+|---|---|---|
+| PDF upload | Implemented | PDF only, 30 MiB limit (route and DB constraint) |
+| Import by arXiv ID / DOI | Implemented | `POST /api/papers/import`; uses arXiv and Crossref public endpoints |
+| Duplicate check, search, my-papers, stars | Implemented | |
+| Public / private paper visibility | Implemented | `PUBLIC` or `PRIVATE` |
+| Access requests for private papers | Implemented | Request, approve, reject, cancel, audit trail |
+| Citation graph | Implemented | `GET /api/papers/:id/citation-graph`; rendered with D3 |
+| In-browser PDF viewer | Implemented | `react-pdf` / `pdfjs-dist` |
+| Pluggable file storage | Implemented | `local`, `imagekit` or `s3` |
+
+### 2.3 Annotation and collaboration
+
+| Feature | Status | Notes |
+|---|---|---|
+| Annotations on papers | Implemented | `/api/annotations` |
+| Paper comments | Implemented | |
+| Per-paper collaborators and invitations | Implemented | Permission levels `VIEW`, `ANNOTATE`, `EDIT`, `OWNER` |
+| Discussion threads and messages | Implemented | Per paper |
+| Notifications (list, read, delete, live stream) | Implemented | `GET /api/notifications/stream` |
+| Real-time co-editing of annotations | **Not implemented** | Collaboration is request/response; no WebSocket layer was found |
+
+### 2.4 AI-assisted features
+
+| Feature | Status | Notes |
+|---|---|---|
+| Structured paper summaries | Partial | Types: `comprehensive`, `brief`, `technical`, `layperson`. Requires `GEMINI_API_KEY`; processed by a background worker |
+| AI tag suggestions | Partial | Uses Gemini when configured, otherwise a deterministic semantic-matching fallback |
+| Summary PDF export | Implemented | `GET /api/papers/:id/export/summary-pdf` |
+| Research export (report/PDF) | Implemented | `GET /api/papers/:paperId/export` |
+
+### 2.5 PDF figure/table extraction
+
+| Feature | Status | Notes |
+|---|---|---|
+| Background extraction of figures, charts and tables | Implemented, heuristic | See [Section 12](#12-pdf-processing-and-asset-extraction). Accuracy depends on PDF layout |
+
+### 2.6 Tagging and discovery
+
+| Feature | Status | Notes |
+|---|---|---|
+| Hierarchical topic taxonomy | Implemented | `/api/tags` |
+| Paper-tag assignment (paper, section, annotation level) | Implemented | `/api/paper-tags` |
+| Tag duplicate detection and consolidation | Implemented | |
+| Paper recommendations | Implemented | `/api/recommendations` |
+| Researcher search, profiles, publication discovery | Implemented | Publication discovery relies on external bibliographic data |
+
+### 2.7 Social and messaging
+
+| Feature | Status | Notes |
+|---|---|---|
+| Public feed and posts (likes, comments, reposts, share links) | Implemented | |
+| Private posts with READ/WRITE permissions | Implemented | |
+| Direct messages with message requests | Implemented | |
+| Group chat with membership review | Implemented | |
+
+### 2.8 Administration
+
+| Feature | Status | Notes |
+|---|---|---|
+| Monitoring dashboard (overview, storage, forecast, GenAI usage, diagnostics, audit export) | Implemented | `/api/admin/monitoring/*`, UI at `/admin/monitoring` |
+| Redis monitoring | Partial | Only when Redis is configured |
 
 ---
 
-## 🏗️ How the Application Works
+## 3. Screenshots and UI Preview
 
-The application follows a **client-server architecture**.
 
-This means that the frontend, backend, and database have separate responsibilities.
 
-### System Architecture
+| Landing page | `/` | ![Landing page](docs/screenshots/landing.png) |
+| Dashboard | `/dashboard` | ![Dashboard](docs/screenshots/dashboard.png) |
+| Paper details and PDF viewer | `/papers/:id` | ![Paper details](docs/screenshots/paper-details.png) |
+| Public feed | `/feed` | ![Public feed](docs/screenshots/public-feed.png) |
 
-```text
-                 USERS
-                    |
-                    |
-          +---------v---------+
-          |   React Frontend  |
-          |                   |
-          | React + Vite      |
-          | React Router      |
-          | Tailwind CSS      |
-          +---------+---------+
-                    |
-                    |
-                REST APIs
-                    |
-                    |
-          +---------v---------+
-          |   Node.js Backend |
-          |                   |
-          | Express.js        |
-          | Authentication    |
-          | Authorization     |
-          | Controllers       |
-          | Services          |
-          | Middleware        |
-          +---------+---------+
-                    |
-          +---------+----------+
-          |                    |
-          v                    v
-    +-----------+       +--------------+
-    | PostgreSQL|       | AI Services  |
-    | Database  |       |              |
-    +-----------+       +--------------+
 
-                    +--------------+
-                    | Redis        |
-                    | (Optional)   |
-                    +--------------+
-```
+**Frontend routes** (from `frontend/src/routes/AppRoutes.jsx`):
 
-### Understanding the Architecture
-
-**1. Frontend (React)**
-
-The frontend is the part of the application users interact with.
-
-It handles:
-- Displaying pages and components.
-- User interactions.
-- Navigation between different sections.
-- Sending requests to the backend.
-- Displaying information received from the server.
-
-**2. Backend (Node.js + Express.js)**
-
-The backend handles the application's main logic.
-
-It is responsible for:
-- Processing incoming requests.
-- Authenticating users.
-- Checking user permissions.
-- Communicating with the database.
-- Managing application functionality.
-- Integrating external services.
-
-**3. Database (PostgreSQL)**
-
-The database stores the application's persistent information, such as user accounts, research paper metadata, annotations, collections, and sessions.
-
-**4. External Services**
-
-Optional external services provide additional capabilities, such as AI-powered assistance, email delivery, institutional authentication, and Redis-based monitoring.
-
-### Example: User Login Flow
-
-1. A user enters their login credentials on the frontend.
-2. The frontend sends the credentials to the backend.
-3. The backend validates the credentials.
-4. The backend checks the stored user information in PostgreSQL.
-5. If the credentials are valid, the authentication process creates the appropriate session.
-6. The frontend receives the authentication response and updates the user's application state.
-
-This separation makes the application easier to maintain, extend, and scale.
-
----
-
-## 📁 Project Structure
-
-The repository follows a modular directory structure.
-
-```text
-Collaborative-Research-Paper-Explorer/
-│
-├── backend/
-│   ├── src/
-│   │   ├── config/
-│   │   ├── controllers/
-│   │   ├── middleware/
-│   │   ├── modules/
-│   │   ├── repositories/
-│   │   ├── routes/
-│   │   ├── scripts/
-│   │   ├── services/
-│   │   ├── test/
-│   │   ├── utils/
-│   │   │
-│   │   ├── app.js
-│   │   └── server.js
-│   │
-│   ├── package.json
-│   └── package-lock.json
-│
-├── frontend/
-│   ├── src/
-│   ├── public/
-│   ├── index.html
-│   ├── package.json
-│   ├── vite.config.js
-│   └── package-lock.json
-│
-├── database/
-│   ├── schema.sql
-│   └── *.sql
-│
-├── scripts/             # Local browser-test harness
-├── uploads/
-│
-├── .env.example
-├── .gitignore
-└── README.md
-```
-
-### What Does Each Folder Do?
-
-| Folder | Responsibility |
+| Group | Routes |
 |---|---|
-| `backend/src/config` | Application and environment configuration |
-| `backend/src/controllers` | Handles incoming API requests |
-| `backend/src/middleware` | Authentication, authorization, and request processing |
-| `backend/src/modules` | Contains modular application functionality |
-| `backend/src/repositories` | Handles database operations |
-| `backend/src/routes` | Defines API endpoints |
-| `backend/src/services` | Contains business logic and external integrations |
-| `backend/src/scripts` | Backend utility scripts |
-| `backend/src/test` | Automated backend tests |
-| `backend/src/utils` | Shared utility functions |
-| `frontend/src` | React application source code |
-| `frontend/public` | Public frontend assets |
-| `database` | Database schema and SQL scripts |
-| `scripts` | Isolated browser-test server; not mounted by the production application |
-| `uploads` | Application upload storage |
+| Public | `/`, `/login`, `/register`, `/forgot-password`, `/reset-password`, `/verify-email`, `/feed`, `/feed/:postId`, `/share/posts/:token`, `/posts/share/:token` |
+| Authenticated | `/dashboard`, `/posts`, `/posts/:postId`, `/explore`, `/my-papers`, `/access-requests`, `/papers/:id`, `/library`, `/collections`, `/collaborations`, `/discussions`, `/taxonomy`, `/tagging`, `/profile`, `/settings`, `/researchers`, `/researchers/:id`, `/messages` |
+| Admin | `/admin/monitoring` |
+
+`/bookmarks`, `/tags` and `/paper-tags` redirect to `/library`, `/taxonomy` and `/tagging`.
 
 ---
 
-## ⚙️ Getting Started
+## 4. Technology Stack
 
-Follow these instructions to set up the project on your local machine.
+Only technologies found in `package.json`, configuration or source are listed.
 
-### Prerequisites
+| Layer | Technology |
+|---|---|
+| Frontend framework | React 19, React Router 7 |
+| Frontend build / styling | Vite 8, Tailwind CSS 4, `lucide-react` icons |
+| Frontend libraries | axios, D3 (citation graph), `react-pdf` + `pdfjs-dist` (PDF viewing) |
+| Backend runtime | Node.js (ES modules); CI runs Node 22 |
+| Backend framework | Express 5 |
+| Database | PostgreSQL via `pg` (Neon is referenced in the production CD pipeline) |
+| Authentication | `jsonwebtoken`, `bcryptjs`, `cookie-parser`, optional OIDC/Google SSO |
+| File upload | `multer` |
+| Storage backends | Local filesystem, ImageKit (`@imagekit/nodejs`), S3-compatible (`@aws-sdk/client-s3`) |
+| PDF processing | `pdfjs-dist` (legacy build), `@napi-rs/canvas`, `pdf-lib`, `@pdf-lib/fontkit` |
+| AI | Google Gemini via the REST `generativelanguage.googleapis.com` endpoint (no SDK) |
+| Email | Gmail API (OAuth 2.0), or `console` / `disabled` modes |
+| Optional | Redis (monitoring) |
+| Testing | Node built-in test runner, Supertest, Playwright, custom system-testing framework |
+| Tooling | ESLint, nodemon |
+| CI/CD and hosting | GitHub Actions, Vercel (frontend and serverless backend entry), Render (referenced as a backend deploy target in `cd.yml`) |
 
-Make sure you have installed the following software:
+---
+
+## 5. System Architecture
+
+### 5.1 Overview
+
+```mermaid
+flowchart LR
+    Browser["Browser<br/>React SPA"] -->|"HTTPS /api/*<br/>httpOnly cookie"| API["Express API<br/>backend/src/app.js"]
+    API --> Auth["Auth, session and<br/>RBAC middleware"]
+    Auth --> Routes["Routes and controllers"]
+    Routes --> Services["Services"]
+    Services --> DB[("PostgreSQL")]
+    Services --> Storage["Storage service<br/>local / ImageKit / S3"]
+    Services --> Gemini["Google Gemini API"]
+    Services --> Ext["arXiv / Crossref"]
+    Services --> Mail["Gmail API"]
+    Services -.optional.-> Redis[("Redis")]
+    Server["server.js"] --> W1["Extraction supervisor"]
+    Server --> W2["Summary worker"]
+    W1 --> DB
+    W2 --> DB
+    W1 --> Storage
+    W2 --> Gemini
+```
+
+**Frontend responsibilities.** Routing, forms and UI state, PDF display, citation-graph rendering, and calling the API through an axios instance with `baseURL: '/api'`. Route guards (`ProtectedRoute`, `AdminRoute`) restrict navigation, but the backend remains the authority for authorization. In development, Vite proxies `/api` to `API_PROXY_TARGET` (default `http://localhost:5000`).
+
+**Backend responsibilities.** Validation, authentication, authorization, business logic, persistence, storage access, third-party calls and background job processing.
+
+### 5.2 Authentication flow
+
+```mermaid
+sequenceDiagram
+    participant U as Browser
+    participant A as Express API
+    participant S as Session service
+    participant D as PostgreSQL
+    U->>A: POST /api/auth/login (email, password)
+    A->>D: Load user, compare bcrypt hash
+    A->>S: Create session row
+    S->>D: INSERT user_sessions
+    A-->>U: Set httpOnly "token" cookie (JWT)
+    U->>A: Authenticated request (cookie or Bearer header)
+    A->>A: Verify JWT signature
+    A->>S: Validate session (cache, then DB)
+    S-->>A: Active, not revoked, within idle timeout
+    A-->>U: Response and refreshed cookie
+```
+
+### 5.3 Upload, storage and extraction flow
+
+```mermaid
+flowchart TD
+    Up["POST /api/papers/upload<br/>multipart PDF"] --> Chk["Check auth, role and<br/>PDF type, max 30 MiB"]
+    Chk --> Store["storage.service<br/>local / ImageKit / S3"]
+    Store --> Row["INSERT papers row"]
+    Row --> Job["INSERT paper_extraction_jobs<br/>status: pending"]
+    Job --> Sup["Extraction supervisor polls queue"]
+    Sup --> Claim["Claim job with lease"]
+    Claim --> WT["Worker thread:<br/>pdf.js, region detection, crop"]
+    WT --> Stage["Write to staging directory"]
+    Stage --> Tx["Transaction: promote files,<br/>INSERT paper_assets, mark completed"]
+    Tx --> UI["GET /api/papers/:paperId/assets"]
+```
+
+The exact point at which a job is created (on upload versus on a manual `POST /api/papers/:paperId/extract`) was not traced end to end for this README. Both paths exist: the route `POST /api/papers/:paperId/extract` requires `EDIT` permission and `paperAsset.service.js` creates jobs.
+
+### 5.4 Background workers
+
+`backend/src/server.js` connects to the database, then starts two in-process workers before listening:
+
+| Worker | Source | Role |
+|---|---|---|
+| Extraction supervisor | `workers/extractionSupervisor.js` | Polls `paper_extraction_jobs`, claims jobs with a lease, enforces concurrency (default 2), recovers orphaned jobs and staging directories, shuts down gracefully |
+| Summary worker | `workers/summaryWorker.js` | Processes `paper_summary_jobs`, calls Gemini and stores results |
+
+On Vercel, `backend/api/index.js` exports the Express app for a serverless function. Long-lived in-process workers started by `server.js` are not part of that entry point; see [Known Limitations](#15-known-limitations).
+
+### 5.5 External integrations
+
+| Integration | Used for | Required |
+|---|---|---|
+| Google Gemini | Summaries, tag suggestions | Optional (features degrade or are unavailable) |
+| arXiv, Crossref | Paper import, metadata, publication discovery | No credentials needed |
+| Gmail API | Verification and reset emails | Optional (`console`/`disabled` modes exist) |
+| Google / OIDC | SSO | Optional |
+| ImageKit, S3 | Cloud file storage | Optional (`local` is the default) |
+| Redis | Monitoring | Optional |
+
+---
+
+## 6. Directory Structure
+
+```text
+.
+├── backend/
+│   ├── api/index.js              Vercel serverless entry (exports Express app)
+│   ├── migrations/               36 registered SQL migrations + schema.sql
+│   └── src/
+│       ├── app.js, server.js     Express app and process entry point
+│       ├── config/               env, database, storage, pricing
+│       ├── controllers/
+│       ├── middleware/           authenticate, authorize, paperAccess, rateLimiter, errorHandler
+│       ├── routes/               one file per API module
+│       ├── services/             business logic and integrations
+│       ├── repositories/         database access
+│       ├── workers/              extraction supervisor/processor/worker thread, summary worker
+│       ├── utils/                PDF geometry, captions, cropping, dedup, JWT, roles, email
+│       ├── scripts/              migrate, migrateProduction, migrateStorage, migrateToImageKit
+│       └── test/                 backend tests
+├── frontend/
+│   ├── e2e/                      Playwright specs (FR-26, FR-30)
+│   └── src/                      pages, components, routes, context, hooks, services
+├── database/                     Older copy of migrations (see note)
+├── docs/                         System_design/, Object_Design/
+├── scripts/                      fr26-browser-server.mjs (test helper)
+├── system_testing/               System-testing framework and its documentation
+├── uploads/                      Local upload directory
+├── .github/workflows/            ci.yml, cd.yml
+├── CD_SETUP.md                   Deployment pipeline guide
+├── SYSTEM_TESTING.md             System-testing summary
+├── vercel.json                   Vercel service routing
+└── .env.example, backend/.env.example
+```
+
+> **Note:** The top-level `database/` folder is not kept in sync with `backend/migrations/`. The migration runner uses `backend/migrations/`.
+
+---
+
+## 7. Installation and Setup
+
+### 7.1 Prerequisites
 
 | Software | Requirement |
 |---|---|
-| Node.js | Version 22.13 or newer; Node.js 24 is a suitable development choice |
-| npm | Comes with Node.js |
-| PostgreSQL | Version 15 or compatible |
-| Git | Latest stable version |
-| Code Editor | VS Code recommended |
+| Node.js | 22 or newer (CI uses 22) |
+| npm | Bundled with Node.js |
+| PostgreSQL | A local server, or a hosted database such as Neon. CI uses PostgreSQL 16 |
+| Git | Any recent version |
 
-Optional services:
+Optional: Redis, Gmail API credentials, Google/OIDC credentials, a Gemini API key, ImageKit or S3 credentials.
 
-- Redis for queue monitoring.
-- Gmail API OAuth 2.0 credentials for email delivery.
-- Google OAuth credentials for institutional SSO.
-- External AI service credentials where required.
-
-Verify your installations:
-
-```bash
-node --version
-npm --version
-git --version
-psql --version
-```
-
-### Step 1: Clone the Repository
-
-Open your terminal and execute:
+### 7.2 Clone and install
 
 ```bash
 git clone https://github.com/omp091220-git/Collaborative-Research-Paper-Explorer.git
-```
-
-Navigate into the project directory:
-
-```bash
 cd Collaborative-Research-Paper-Explorer
 ```
 
-### Step 2: Set Up PostgreSQL
-
-Make sure your PostgreSQL server is running.
-
-Connect to PostgreSQL:
+```bash
+cd backend
+npm install
+```
 
 ```bash
-psql -U postgres -h localhost
+cd ../frontend
+npm install
 ```
 
-Create the project database:
+### 7.3 Configure the environment
 
-```sql
-CREATE DATABASE research_explorer;
-```
+Copy the backend template and edit it. Do not overwrite an existing `.env`.
 
-Exit PostgreSQL:
-
-```sql
-\q
-```
-
-Enter your PostgreSQL password when prompted. After configuring `backend/.env` and installing backend dependencies in the following steps, run this command from `backend`:
-
-```bash
-npm run migrate
-```
-
-The migration runner applies `schema.sql` and its registered SQL files from the root `database/` directory, tracking completed files in `schema_migrations`. Importing only `schema.sql` is insufficient for current features. The older `backend/migrations/` copies are not the runner's source.
-
-For an existing database, confirm the intended connection URL and retain a backup before applying migrations. If a migration fails, investigate the reported error instead of deleting populated tables.
-
-### Step 3: Configure Environment Variables
-
-The repository contains a backend configuration template at `backend/.env.example`.
-
-Create your local backend environment file only if one does not already exist; preserve your existing settings.
-
-**Windows PowerShell:**
+**Windows PowerShell**
 
 ```powershell
 if (!(Test-Path backend/.env)) { Copy-Item backend/.env.example backend/.env }
 ```
 
-**macOS / Linux:**
+**macOS / Linux**
 
 ```bash
 test -f backend/.env || cp backend/.env.example backend/.env
 ```
 
-Open `backend/.env` and configure the required values.
+At minimum set `DATABASE_URL` and a `JWT_SECRET` of at least 32 characters. The backend refuses to start without them. See [Section 8](#8-environment-variables).
 
-Refer to the Environment Configuration section below.
+### 7.4 Create the database and run migrations
 
-### Step 4: Install Backend Dependencies
-
-Open a terminal in the project root:
+Create an empty PostgreSQL database (locally, or a Neon project) and put its connection string in `DATABASE_URL`. Then apply the migrations:
 
 ```bash
 cd backend
-npm ci
+npm run migrate
 ```
 
-### Step 5: Install Frontend Dependencies
+The runner (`src/scripts/migrate.js`) applies the ordered SQL files in `backend/migrations/` and records each in a `schema_migrations` table, so re-running skips applied files. For production databases use `npm run migrate:prod`, which adds a safety guard (`productionMigrationGuard.js`).
 
-Open another terminal in the project root:
-
-```bash
-cd frontend
-npm ci
-```
-
-The frontend and backend dependencies are installed separately because they are maintained as separate parts of the application.
-
-Once `backend/.env` is configured and dependencies are installed, run `npm run migrate` from `backend` before starting the app. On Windows PowerShell, use `npm.cmd` if execution policy blocks `npm.ps1`. Run commands one line at a time; older PowerShell versions do not accept `&&` or `cd /d`.
-
----
-
-## 🔑 Environment Configuration
-
-Environment variables allow the application to securely access configuration values without hardcoding them into the source code.
-
-Example backend configuration:
-
-```env
-# Server Configuration
-PORT=5000
-NODE_ENV=development
-
-BACKEND_URL=http://localhost:5000
-FRONTEND_URL=http://localhost:5173
-
-# PostgreSQL Configuration
-DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@localhost:5432/research_explorer
-
-# JWT Authentication
-JWT_SECRET=replace_with_a_secure_random_secret_at_least_32_characters_long
-
-# Institutional Email Domains
-ALLOWED_EMAIL_DOMAINS=dau.ac.in,university.edu
-
-# Institutional SSO / Google OIDC
-OIDC_CLIENT_ID=
-OIDC_CLIENT_SECRET=
-OIDC_REDIRECT_URI=http://localhost:5000/api/auth/sso/callback
-OIDC_ISSUER=https://accounts.google.com
-OIDC_SCOPES=openid email profile
-
-# Session Management
-SESSION_INACTIVITY_TIMEOUT_MS=1800000
-SESSION_MAX_AGE_MS=28800000
-
-# Login Rate Limiting
-LOGIN_RATE_LIMIT_WINDOW_MS=900000
-LOGIN_RATE_LIMIT_MAX_ATTEMPTS=5
-
-# Password Recovery Rate Limiting
-FORGOT_PASSWORD_RATE_LIMIT_WINDOW_MS=900000
-FORGOT_PASSWORD_RATE_LIMIT_MAX_ATTEMPTS=5
-
-# Email Configuration (Gmail API via OAuth 2.0)
-EMAIL_SERVICE_MODE=console
-
-GMAIL_CLIENT_ID=
-GMAIL_CLIENT_SECRET=
-GMAIL_REFRESH_TOKEN=
-GMAIL_SENDER_EMAIL=
-GMAIL_FROM="Collaborative Research Paper Explorer" <no-reply@university.edu>
-
-# System Administrator Monitoring
-STORAGE_QUOTA_MB=1024
-STORAGE_WARNING_THRESHOLD_PERCENT=80
-STORAGE_CRITICAL_THRESHOLD_PERCENT=90
-
-# Redis Monitoring (Optional)
-REDIS_URL=
-
-# Structured AI Summaries (FR-08)
-GEMINI_API_KEY=
-GEMINI_SUMMARY_MODEL=gemini-3.5-flash-lite
-# GEMINI_MODEL is used if GEMINI_SUMMARY_MODEL is unset.
-
-# Development Helpers
-EXPOSE_DEV_RESET_TOKEN=false
-```
-
-### Important Notes
-
-- Replace `YOUR_PASSWORD` with your actual PostgreSQL password.
-- Use a strong, randomly generated JWT secret.
-- Configure Gmail API OAuth 2.0 credentials (`GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`, and `EMAIL_SERVICE_MODE=gmail`) if email delivery is required. Keep all OAuth credentials strictly in the backend environment (never expose them in `frontend/` or `VITE_*` variables).
-- Configure OAuth credentials if institutional SSO is required.
-- Redis configuration is optional unless Redis monitoring is enabled.
-- Additional configuration may be necessary for specific external integrations.
-- Structured-summary jobs/caches persist in PostgreSQL; Redis is not required for this summary queue.
-- Set `GEMINI_API_KEY` only in the backend environment to generate new structured summaries. Saved research exports do not require a new AI request.
-- Restart the backend after environment changes; existing terminal environment variables can override `.env` values.
-- Set `TEST_DATABASE_URL` to a separate disposable local database when running tests, as described below.
-
-**Security Warning:** Never upload your `.env` file, passwords, API keys, or other confidential credentials to GitHub.
-
-### Configuring Gmail API with OAuth 2.0 (Local & Vercel Production)
-
-The backend sends verification and password-reset emails over HTTPS using the **Gmail API (`users.messages.send`)** instead of SMTP sockets, making it fully compatible with **Vercel serverless functions**.
-
-1. **Create or select a Google Cloud project:**
-   - Open [Google Cloud Console](https://console.cloud.google.com/) and create or select a project.
-2. **Enable the Gmail API:**
-   - Go to **APIs & Services → Library**, search for **Gmail API**, and click **Enable**.
-3. **Configure the OAuth consent screen:**
-   - Go to **APIs & Services → OAuth consent screen**.
-   - Choose **External** (or **Internal** for Google Workspace), fill in the app name and support/developer email, and add the scope `https://www.googleapis.com/auth/gmail.send`.
-   - If the app is in **Testing** mode, add your sender Gmail account under **Test users** (or publish to Production when ready, noting Google's testing-mode refresh tokens expire after 7 days unless published).
-4. **Create OAuth 2.0 credentials:**
-   - Go to **APIs & Services → Credentials → Create Credentials → OAuth client ID**.
-   - Select **Web application**.
-   - Under **Authorized redirect URIs**, add `https://developers.google.com/oauthplayground` (if using OAuth 2.0 Playground to obtain a refresh token).
-   - Copy the **Client ID** (`GMAIL_CLIENT_ID`) and **Client Secret** (`GMAIL_CLIENT_SECRET`).
-5. **Generate a Refresh Token (`GMAIL_REFRESH_TOKEN`):**
-   - Open [Google OAuth 2.0 Playground](https://developers.google.com/oauthplayground).
-   - Click the gear icon (**OAuth 2.0 configuration**), check **Use your own OAuth credentials**, and enter your `GMAIL_CLIENT_ID` and `GMAIL_CLIENT_SECRET`.
-   - In Step 1, select or enter scope `https://www.googleapis.com/auth/gmail.send` and click **Authorize APIs** using the Gmail account that will send emails.
-   - In Step 2, click **Exchange authorization code for tokens** and copy the `refresh_token`.
-6. **Set environment variables (Local & Vercel):**
-   - Local (`backend/.env`): set `EMAIL_SERVICE_MODE=gmail`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`, `GMAIL_SENDER_EMAIL`, and `GMAIL_FROM`.
-   - Vercel: open your backend Vercel project → **Settings → Environment Variables**, add the same variables for **Production** (and **Preview** if needed), and redeploy. The backend includes `backend/api/index.js` and `backend/vercel.json` to run the Express app as a Vercel serverless function; access tokens are refreshed automatically in memory via HTTPS without local disk state.
-
----
-
-## ▶️ Running the Application
-
-The frontend and backend must run simultaneously.
-
-You will need two separate terminal windows.
-
-### Terminal 1: Start the Backend
-
-Navigate to the backend directory:
+### 7.5 Start the backend
 
 ```bash
 cd backend
-```
-
-Start the development server:
-
-```bash
 npm run dev
 ```
 
-Alternatively, use:
+`npm run dev` uses nodemon. Use `npm start` for a plain `node src/server.js`. The API listens on `PORT` (default `5000`). A health check is available at `/health` and `/api/health`.
 
-```bash
-npm start
-```
-
-The backend should be accessible at:
-
-```text
-http://localhost:5000
-```
-
-### Terminal 2: Start the Frontend
-
-Navigate to the frontend directory:
+### 7.6 Start the frontend
 
 ```bash
 cd frontend
-```
-
-Start the Vite development server:
-
-```bash
 npm run dev
 ```
 
-The frontend should be accessible at:
+Vite serves the app at `http://localhost:5173` and proxies `/api` to `http://localhost:5000`. Set `API_PROXY_TARGET` if the backend runs elsewhere.
 
-```text
-http://localhost:5173
-```
+### 7.7 Open locally
 
-### Access the Application
+Visit <http://localhost:5173>. Make sure `FRONTEND_URL` in the backend environment matches this origin (it is the default), otherwise CORS will reject requests.
 
-Open your browser and visit:
+### 7.8 Other commands
 
-**http://localhost:5173**
+| Where | Command | Purpose |
+|---|---|---|
+| `backend` | `npm test` | Full backend test suite (needs a test database, see [Section 13](#13-testing-and-cicd)) |
+| `frontend` | `npm run lint` | ESLint |
+| `frontend` | `npm run build` | Production build into `frontend/dist` |
+| `frontend` | `npm run preview` | Serve the production build |
 
-Keep both terminal windows running while using the application. The backend also starts the extraction supervisor and summary worker.
+### 7.9 Creating an administrator
 
-Useful views include `/feed` (public discovery), `/posts` (My & shared posts), `/my-papers` and `/access-requests` (paper ownership/access), `/researchers` (researcher discovery), and `/admin/monitoring` (administrators). The frontend proxy defaults to backend port 5000; set `API_PROXY_TARGET` in the frontend process if using another backend address.
+A direct `INSERT` of a `SYSTEM_ADMIN` user is rejected by a database trigger, and `PUT /api/auth/users/:id/role` requires an existing admin. A documented bootstrap procedure for the first administrator was **not found** in the repository; ask the maintainers how it is done in the deployed environment.
 
 ---
 
-## 🔌 API Overview
+## 8. Environment Variables
 
-The backend exposes REST APIs that allow the frontend to communicate with the server.
+The backend loads variables with `dotenv` from the process working directory (run it from `backend/`). The frontend reads no `VITE_*` variables; its only build-time setting is `API_PROXY_TARGET` for the dev proxy. All values below are placeholders.
 
-These APIs handle authentication, research paper retrieval, annotations, and other application operations.
+### 8.1 Backend: core
 
-### Authentication APIs
+| Name | Purpose | Required | Example |
+|---|---|---|---|
+| `DATABASE_URL` | PostgreSQL connection string | **Yes** | `postgresql://user:password@localhost:5432/crp` |
+| `JWT_SECRET` | JWT signing key, at least 32 characters | **Yes** | `<random-string-of-32+-chars>` |
+| `PORT` | API port | No (default `5000`) | `5000` |
+| `NODE_ENV` | Runtime mode | No | `development` |
+| `FRONTEND_URL` | Allowed CORS origin(s), comma-separated | No (default `http://localhost:5173`) | `http://localhost:5173` |
+| `BACKEND_URL` | Public base URL of the API | No | `http://localhost:5000` |
+| `ALLOWED_EMAIL_DOMAINS` | Restrict registration to listed domains | No | `example.edu` |
 
-Base route: `/api/auth`
+### 8.2 Backend: sessions and rate limits
 
-| Method | Endpoint | Description |
+| Name | Purpose | Required |
 |---|---|---|
-| POST | `/register` | Register a new user |
-| POST | `/login` | Authenticate a user |
-| POST | `/logout` | Log out a user |
-| GET | `/me` | Retrieve authenticated user information |
-| POST | `/verify-email` | Verify registered email |
-| POST | `/resend-verification` | Resend verification email |
-| POST | `/forgot-password` | Initiate password recovery |
-| POST | `/reset-password` | Reset account password |
-| GET | `/sso/config` | Retrieve SSO configuration |
-| GET | `/sso/login` | Initiate institutional authentication |
-| GET | `/sso/callback` | Handle SSO callback |
+| `SESSION_INACTIVITY_TIMEOUT_MS`, `SESSION_MAX_AGE_MS` | Session idle timeout and maximum age | No |
+| `LOGIN_RATE_LIMIT_WINDOW_MS`, `LOGIN_RATE_LIMIT_MAX_ATTEMPTS` | Login limiter | No |
+| `FORGOT_PASSWORD_RATE_LIMIT_WINDOW_MS`, `FORGOT_PASSWORD_RATE_LIMIT_MAX_ATTEMPTS` | Forgot-password limiter | No |
+| `RESET_PASSWORD_RATE_LIMIT_WINDOW_MS`, `RESET_PASSWORD_RATE_LIMIT_MAX_ATTEMPTS` | Reset-password limiter | No |
+| `RESEND_VERIFICATION_RATE_LIMIT_WINDOW_MS`, `RESEND_VERIFICATION_RATE_LIMIT_MAX_ATTEMPTS` | Resend-verification limiter | No |
+| `SSO_CALLBACK_RATE_LIMIT_WINDOW_MS`, `SSO_CALLBACK_RATE_LIMIT_MAX_ATTEMPTS` | SSO callback limiter | No |
+| `EXPOSE_DEV_RESET_TOKEN` | Development helper; must not be enabled in production | No |
 
-### Research Paper APIs
+### 8.3 Backend: SSO and email
 
-Base route: `/api/papers`
-
-| Method | Endpoint | Description |
+| Name | Purpose | Required |
 |---|---|---|
-| GET | `/` | Retrieve available research papers |
-| POST | `/upload` | Upload an authorized user's PDF |
-| POST | `/import` | Import an arXiv paper |
-| GET | `/:id` | Retrieve a paper subject to access permissions |
-| GET / POST | `/:paperId/summaries` | Read/request a structured summary perspective |
-| GET | `/:paperId/export?format=markdown` | Export saved research; also accepts `bibtex` or `pdf` |
-| GET | `/:id/export/summary-pdf` | Export the separate legacy summary PDF |
-| GET | `/:paperId/assets` | List extracted paper assets |
-| GET | `/:paperId/extraction-status` | Inspect extraction progress |
-| GET | `/:id/citation-graph` | Retrieve recorded citation relationships |
+| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URI`, `OIDC_ISSUER`, `OIDC_SCOPES` | Generic OIDC SSO | Only for SSO |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL`, `GOOGLE_ISSUER`, `GOOGLE_SCOPES` | Google SSO (read by code; not in `.env.example`) | Only for SSO |
+| `EMAIL_SERVICE_MODE` | `console`, `gmail` or `disabled` | No |
+| `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`, `GMAIL_SENDER_EMAIL`, `GMAIL_FROM` | Gmail API OAuth 2.0 | Only for `gmail` mode |
 
-### Annotation APIs
+### 8.4 Backend: storage
 
-Base route: `/api/annotations`
-
-| Method | Endpoint | Description |
+| Name | Purpose | Required |
 |---|---|---|
-| GET | `/` | Retrieve annotations |
-| POST | `/` | Create an annotation |
-| PATCH | `/:id` | Update an annotation |
-| DELETE | `/:id` | Delete an annotation |
+| `STORAGE_PROVIDER` | `local` (default), `imagekit` or `s3` | No |
+| `UPLOADS_DIR` | Local upload directory override | No |
+| `IMAGEKIT_PUBLIC_KEY`, `IMAGEKIT_PRIVATE_KEY`, `IMAGEKIT_URL_ENDPOINT`, `IMAGEKIT_PDF_FOLDER` | ImageKit | Only for `imagekit` |
+| `IMAGEKIT_PRIVATE_FILES`, `IMAGEKIT_SIGNED_URL_EXPIRES_SECONDS` | ImageKit private files (code only) | No |
+| `S3_BUCKET` (or `S3_BUCKET_NAME`), `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | S3 | Only for `s3` |
+| `S3_ENDPOINT`, `S3_FORCE_PATH_STYLE`, `S3_SIGNED_URL_EXPIRES_SECONDS` | S3-compatible services | No |
+| `STORAGE_QUOTA_MB` (or `STORAGE_QUOTA_BYTES`), `STORAGE_WARNING_THRESHOLD_PERCENT`, `STORAGE_CRITICAL_THRESHOLD_PERCENT` | Storage monitoring thresholds | No |
 
-### Public Posts and Private-Post Permissions
+### 8.5 Backend: AI, extraction, Redis, testing
 
-| Method | Full endpoint | Description |
+| Name | Purpose | Required |
 |---|---|---|
-| GET | `/api/posts` | Public feed; supports `q`, `tag`, `paperId`, `sort`, `limit`, and `offset` |
-| GET | `/api/posts/public/:id` | Strictly public post detail; never reveals private posts through owner/admin access |
-| POST | `/api/posts` | Create a post with account-type/visibility enforcement |
-| GET | `/api/posts/workspace` | List owned posts and private posts shared with the signed-in user |
-| GET / PATCH | `/api/posts/workspace/:id` | Read/edit according to current post permissions |
-| GET / PUT | `/api/posts/:id/permissions` | Owner/admin lists or grants READ/WRITE access |
-| DELETE | `/api/posts/:id/permissions/:userId` | Owner/admin revokes access |
-| GET / PATCH | `/api/users/me/account-type` | Read/update account visibility |
+| `GEMINI_API_KEY` | Enables Gemini summaries and tag suggestions | Only for AI features |
+| `GEMINI_SUMMARY_MODEL`, `GEMINI_MODEL` | Model selection | No |
+| `TAG_SUGGESTION_MIN_SCORE` | Tag-suggestion threshold | No |
+| `EXTRACTION_MAX_DURATION_MS`, `FR09_NATIVE_IMAGE_EXTRACTION` | Extraction tuning (code only) | No |
+| `REDIS_URL` (or `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`) | Redis monitoring | No |
+| `TEST_DATABASE_URL`, `TEST_DATABASE_ALLOWED_TARGETS` | Isolated test database and its allow-list | Only for tests |
+| `VERCEL`, `VERCEL_ENV`, `AWS_LAMBDA_FUNCTION_NAME` | Set by the hosting platform; not set manually | No |
 
-A grant accepts `{"email":"registered@example.edu","permission_level":"READ"}` or `WRITE`. Legacy `/api/posts/:id` read/update routes also enforce authorization. Paper access remains separate from post access.
+Variables marked "code only" are read by the source but are not documented in `.env.example`. Never commit a real `.env`.
 
-### Other Feature APIs
+---
 
-| Area | Full route prefix / examples |
+## 9. Database Design
+
+The schema is built from the files in `backend/migrations/` (36 registered, applied in order, plus a base `schema.sql`) and has about 50 tables. It uses UUID primary keys, PostgreSQL enums and `CHECK` constraints, full-text and GIN indexes, and triggers (for example, the `SYSTEM_ADMIN` insert guard).
+
+Selected tables:
+
+| Area | Tables |
 |---|---|
-| Paper collaboration and discussions | `/api/papers/:paperId/collaborators`, `/api/papers/:paperId/discussions`, `/api/invitations` |
-| Paper access requests | `/api/access-requests`, `/api/access-requests/my`, `/api/access-requests/received` |
-| Tags and recommendations | `/api/tags`, `/api/paper-tags`, `/api/recommendations` |
-| Tag suggestions | `/api/papers/:paperId/tag-suggestions`, `/:paperId/tag-suggestions/generate`; acceptance/rejection under `/api/papers/tag-suggestions/:id` |
-| Direct conversations | `/api/direct-messages/conversations`, `/api/direct-messages/conversations/:conversationId/messages` |
-| Messaging groups | `/api/groups`, `/api/groups/:id/join`, `/api/groups/:id/leave`, `/api/groups/:id/messages` |
-| Researcher discovery | `/api/researchers/search`, `/api/researchers/:id/profile`, `/api/researchers/:id/publications`, `/api/researchers/:id/publications/discover` |
-| Notifications | `/api/notifications`, `/api/notifications/unread-count`, `/api/notifications/stream` |
-| Administrator monitoring | `/api/admin/monitoring/overview`, `/storage/forecast`, `/diagnostics/system`, `/reports/audit-export` under the monitoring prefix |
+| Users and auth | `users`, `user_sessions`, SSO identities, email-verification tokens |
+| Papers | `papers`, `paper_stars`, `paper_comments`, `collection_papers`, citation links |
+| Collaboration | `paper_collaborators`, `paper_invitations`, `discussion_threads`, `discussion_messages`, `notifications` |
+| Annotation | `annotations` |
+| Tagging | `topic_tags`, `paper_tag_assignments` |
+| AI | `paper_summary_jobs`, `paper_summary_cache`, `paper_summary_cache_papers`, GenAI usage tracking |
+| Extraction | `paper_extraction_jobs`, `paper_assets` |
+| Social | `posts`, `post_permissions`, likes, comments, shares |
 
-**Note:** This is an overview of the documented endpoints, not necessarily the complete API reference. Refer to the backend route definitions for additional endpoints and implementation details.
+```mermaid
+erDiagram
+    users ||--o{ user_sessions : "has"
+    users ||--o{ papers : "uploads (uploader_id)"
+    papers ||--o{ annotations : "has"
+    users ||--o{ annotations : "writes"
+    papers ||--o{ paper_collaborators : "shared with"
+    users ||--o{ paper_collaborators : "is"
+    papers ||--o{ paper_invitations : "invites"
+    papers ||--o{ discussion_threads : "has"
+    discussion_threads ||--o{ discussion_messages : "contains"
+    papers ||--o{ paper_extraction_jobs : "queues"
+    papers ||--o{ paper_assets : "yields"
+    papers ||--o{ paper_summary_jobs : "requests"
+    papers ||--o{ paper_tag_assignments : "tagged by"
+    topic_tags ||--o{ paper_tag_assignments : "applied as"
+    users ||--o{ paper_stars : "stars"
+    papers ||--o{ paper_stars : "starred"
+    users ||--o{ posts : "authors"
+    posts ||--o{ post_permissions : "grants"
+    users ||--o{ notifications : "receives"
+```
 
----
-
-## 🗄️ Database
-
-The application uses **PostgreSQL** as its primary relational database.
-
-A relational database stores information in structured tables that can be connected through relationships.
-
-The database maintains information related to:
-
-- User accounts and profiles.
-- Research paper metadata.
-- Paper summaries.
-- Research collections.
-- Collaborative annotations.
-- Authentication sessions.
-- Other application records.
-- Paper ownership, collaborator grants, access requests, and audit records.
-- Structured-summary jobs/caches and PDF extraction jobs/assets.
-- Post visibility and per-user private-post READ/WRITE permissions.
-- Direct/group conversations and memberships.
-- External publication candidates and tag-suggestion review records.
-
-The database schema and SQL scripts are maintained in the `database/` directory. Register new migration files in `backend/src/scripts/migrate.js`; do not edit previously applied migrations to introduce a new schema change. FR-30 reuses the existing `post_permissions` table and adds no migration.
+The diagram shows only relationships confirmed from foreign keys in the migrations. Columns are omitted. Notable constraints: `papers.file_size_bytes` is capped at 30 MiB and `mime_type` must be `application/pdf`; `papers.visibility` is `PUBLIC` or `PRIVATE`; `paper_assets.asset_type` is `figure`, `chart` or `table`; `paper_extraction_jobs.status` is `pending`, `processing`, `completed` or `failed`.
 
 ---
 
-## 🔒 Security
+## 10. API Documentation
 
-Security is an important part of the application's architecture.
+All routes are mounted under `/api` (plus `/health`). "Auth" means a valid session via cookie or `Authorization: Bearer` header. The tables were generated from the route files. **Route-level guards are listed, but controller-level checks (for example ownership) are not shown.** Most routers (tags, paper-tags, access requests, invitations, notifications, groups, direct messages, researchers, recommendations, admin monitoring) apply `authenticateToken` to every route with `router.use(...)`, so those endpoints require authentication even where the table lists no guard.
 
-The platform incorporates several security mechanisms:
+### 10.1 Auth: `/api/auth`
 
-| Mechanism | Purpose |
+| Method | Endpoint | Purpose | Access |
+|---|---|---|---|
+| POST | `/register` | Register | Public |
+| GET, POST | `/verify-email` | Verify email token | Public |
+| POST | `/resend-verification` | Resend verification email | Public, rate-limited |
+| POST | `/login` | Log in | Public, rate-limited |
+| POST | `/logout` | Log out | Session cookie |
+| GET | `/me` | Current user | Auth |
+| PUT, PATCH | `/profile` | Update profile | Auth |
+| POST | `/forgot-password`, `/reset-password` | Password recovery | Public, rate-limited |
+| GET | `/sso/config`, `/sso/login`, `/sso/google`, `/google`, `/google/login` | Start SSO | Public |
+| GET | `/sso/callback`, `/google/callback` | SSO callback | Public, rate-limited |
+| GET | `/admin-only` | Role check demo | Auth, `SYSTEM_ADMIN` |
+| GET | `/researcher-only` | Role check demo | Auth, `RESEARCHER` or `SYSTEM_ADMIN` |
+| POST | `/papers/check-upload-permission` | Check upload rights | Auth |
+| PUT | `/users/:id/role` | Change a user's role | Auth, `SYSTEM_ADMIN` |
+
+### 10.2 Papers: `/api/papers` (all require Auth)
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/upload` | Upload a PDF (multipart) |
+| POST | `/import` | Import by arXiv ID / DOI |
+| POST | `/check-duplicates` | Duplicate detection |
+| GET | `/`, `/my`, `/search`, `/:id` | List, own, search, detail |
+| PATCH, PUT | `/:id` | Update metadata |
+| PATCH | `/:id/visibility` | Set `PUBLIC` / `PRIVATE` |
+| DELETE | `/:id` | Delete a paper |
+| GET | `/:id/pdf` | Download or stream the PDF |
+| GET | `/:id/citation-graph` | Citation graph |
+| GET | `/:id/export/summary-pdf` | Summary PDF |
+| POST, DELETE, GET | `/:id/star` | Star, unstar, check star |
+| GET, POST | `/:id/comments` | List, add comments |
+| PATCH, DELETE | `/:id/comments/:commentId` | Edit, delete a comment |
+
+Ownership and visibility checks happen in the controller/service layer.
+
+### 10.3 Paper assets, summaries and export: `/api/papers/:paperId`
+
+| Method | Endpoint | Purpose | Access |
+|---|---|---|---|
+| GET | `/assets`, `/assets/:assetId` | List or fetch extracted assets | Auth, paper `VIEW` |
+| GET | `/extraction-status` | Extraction job status | Auth, paper `VIEW` |
+| POST | `/extract` | Queue an extraction | Auth, paper `EDIT` |
+| GET, POST | `/summaries` | List or request summaries | Auth, any of the three roles, plus a permission check (`POST` also needs the summary-generation permission) |
+| GET | `/export` | Research export | Auth, paper `VIEW` |
+| GET, POST | `/tag-suggestions`, `/tag-suggestions/generate` | AI tag suggestions | Auth (router-level) |
+| POST | `/api/papers/tag-suggestions/:id/accept`, `/reject` | Review a suggestion | Auth (router-level) |
+
+### 10.4 Collaboration: `/api/papers/:paperId`
+
+| Method | Endpoint | Purpose | Access |
+|---|---|---|---|
+| GET | `/collaborators` | List collaborators | Paper `VIEW` |
+| POST | `/collaborators/invite` | Invite a user | Paper owner |
+| PATCH | `/collaborators/:userId` | Change permission | Paper owner |
+| DELETE | `/collaborators/:userId` | Remove (or leave) | Resolved in handler |
+| DELETE | `/collaborators/invitations/:invitationId` | Cancel invitation | Paper owner |
+| GET, POST | `/discussions` | List, start thread | `VIEW` / comment permission |
+| GET | `/discussions/:threadId` | Thread detail | `VIEW` |
+| POST | `/discussions/:threadId/messages` | Reply | Comment permission |
+| PATCH, DELETE | `/discussions/:threadId` | Update, delete thread | Resolved in handler |
+| DELETE | `/discussions/:threadId/messages/:messageId` | Delete message | Resolved in handler |
+
+### 10.5 Annotations: `/api/annotations` (Auth)
+
+`GET /`, `POST /`, `PATCH /:id`, `PUT /:id`, `DELETE /:id`.
+
+### 10.6 Tags: `/api/tags` and `/api/paper-tags`
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/api/tags`, `/tree`, `/:id`, `/:id/children`, `/:id/tree`, `/search/papers` | Read taxonomy and search |
+| POST | `/api/tags`, `/check-duplicate`, `/consolidate` | Create, duplicate check, consolidate |
+| PATCH, DELETE | `/api/tags/:id` | Edit, delete |
+| POST, GET, PUT, DELETE | `/api/paper-tags` and sub-paths (`/paper/:paperId`, `/paper/:paperId/suggest`, `/section/:sectionId`, `/annotation/:annotationId`, `/by-tag/:tagId`, `/:id`) | Assign and query paper-tag links |
+
+Both routers apply `authenticateToken` to every route. Finer-grained rules (for example who may edit or delete tags) are applied in controllers/services and were not traced.
+
+### 10.7 Access requests and invitations
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST, GET | `/api/access-requests`, `/my`, `/received`, `/:id` | Create and read requests |
+| GET | `/api/access-requests/paper/:paperId/audit` | Audit trail |
+| POST | `/api/access-requests/:id/approve`, `/reject`, `/cancel` | Decide or cancel |
+| PATCH, DELETE | `/api/access-requests/:id`, `/:id/cancel` | Update or cancel |
+| GET | `/api/invitations/my-invitations` | My paper invitations |
+| POST | `/api/invitations/:invitationId/accept`, `/decline` | Respond |
+
+### 10.8 Posts and social
+
+| Method | Endpoint | Purpose | Auth |
+|---|---|---|---|
+| GET | `/api/posts`, `/author/:authorId`, `/:id`, `/share/:token`, `/:id/preview` | Read posts | Optional |
+| GET | `/api/posts/public/:id` | Strictly public post | Public |
+| POST, PATCH, DELETE | `/api/posts`, `/:id` | Create, edit, delete | Required |
+| GET, PATCH | `/api/posts/workspace`, `/workspace/:id` | Own workspace | Required |
+| GET, PUT, DELETE | `/api/posts/:id/permissions`, `/:id/permissions/:userId` | READ/WRITE sharing | Required |
+| GET, POST | `/api/posts/:id/share` | Share settings and links | Optional |
+| POST | `/api/posts/:id/repost` | Repost | Required |
+| GET, POST, DELETE | `/api/posts/:postId/like` | Likes | Optional for GET |
+| GET, POST, DELETE | `/api/posts/:postId/comments`, `/:commentId` | Post comments | Optional for GET |
+| GET, PATCH | `/api/users/me/account-type` | Account type | Required |
+
+### 10.9 Messaging, notifications, researchers, recommendations
+
+| Module | Base path | Endpoints |
+|---|---|---|
+| Direct messages | `/api/direct-messages` | `GET /users`, `GET/POST /requests`, `GET /requests/status/:userId`, `POST /requests/:requestId/accept\|decline`, `GET/POST /conversations`, `GET/POST /conversations/:conversationId/messages` |
+| Groups | `/api/groups` | `GET /users`, `GET/POST /`, `GET /:id`, `GET/POST /:id/messages`, `POST /:id/join`, `/:id/leave`, `/:id/members/:userId/review` |
+| Notifications | `/api/notifications` | `GET /`, `/unread-count`, `/stream`; `PATCH /read-all`, `/:id/read`; `DELETE /:id` |
+| Researchers | `/api/researchers` | `GET /search`, `/:id/profile`, `/:id/publications`; `POST /:id/publications/discover`; `PATCH /:id/publications/review` |
+| Recommendations | `/api/recommendations` | `POST /seed-sample`, `POST /section`, `GET /papers/:id` |
+
+### 10.10 Admin monitoring: `/api/admin/monitoring`
+
+`GET /overview`, `/storage`, `/storage/forecast`, `/redis`, `/genai`, `/diagnostics/system`, `/reports/audit-export`; `POST /genai/record`. The router applies `authenticateToken` and then `authorize(SYSTEM_ADMIN)` to every route, so all of them are admin-only.
+
+---
+
+## 11. Authentication and Authorization
+
+**Authentication**
+
+- Passwords are hashed with bcrypt (cost 12).
+- A successful login issues a JWT (8-hour lifetime) stored in an `httpOnly` cookie named `token`. The cookie is refreshed on activity (30-minute rolling window). A `Bearer` header is also accepted.
+- Each login creates a row in `user_sessions`. Requests are validated against the session (with an in-memory cache): it must exist, not be revoked, and not exceed the idle timeout (30 minutes by default).
+- Email verification and password reset use hashed, expiring tokens. Reset tokens last 15 minutes and are single-use.
+- Optional Google/OIDC SSO is available when configured; registration can be limited to configured email domains.
+- Login, password-recovery, verification-resend and SSO-callback endpoints are rate-limited.
+
+**Authorization**
+
+1. **Global roles** (`STUDENT`, `RESEARCHER`, `SYSTEM_ADMIN`) are enforced with `authorize(...)` middleware.
+2. **Per-paper permissions** are levels ordered `VIEW < ANNOTATE < EDIT < OWNER`, enforced by `paperAccess` middleware (`requirePaperView`, `requirePaperComment`, `requirePaperEdit`, `requirePaperOwner`). The uploader is the owner; others gain access through collaborator rows, invitations or approved access requests.
+3. **Private posts** use `READ` / `WRITE` grants in `post_permissions`.
+
+Frontend route guards only improve user experience; every protected action must be and is meant to be re-checked by the API.
+
+---
+
+## 12. PDF Processing and Asset Extraction
+
+The extraction pipeline is implemented under `backend/src/workers/` and `backend/src/utils/`.
+
+1. **Queueing.** A row in `paper_extraction_jobs` (`pending`) is created by `paperAsset.service.js`.
+2. **Claiming.** `extractionSupervisor.js` polls (default every 3 s), claims jobs with a lease (45 s, renewed every 15 s by `leaseHeartbeat.js`) and runs at most 2 concurrent jobs by default. A failed lease renewal stops the job (fail-closed).
+3. **Isolated processing.** `extractionJobProcessor.js` starts `extractionWorkerThread.js` in a Node worker thread so CPU-heavy PDF work does not block the API.
+4. **Analysis.** Using `pdfjs-dist`, the worker extracts page geometry (`pageGeometryExtractor.js`), finds "Figure N" / "Table N" captions (`captionDetector.js`), and heuristically pairs captions with graphics or tables (`figureTableRegionDetector.js`). Native embedded images are handled by `nativeImageExtractor.js` and de-duplicated within a job (`imageDeduplicator.js`).
+5. **Cropping.** `regionCropper.js` renders pages at about 144 DPI with `@napi-rs/canvas` and crops regions to PNG.
+6. **Staging.** Output is first written to `uploads/assets/.staging/<jobId>/<attemptId>/` (`assetStagingManager.js`).
+7. **Atomic commit.** `atomicPersistence.js` promotes staged files and inserts `paper_assets` rows plus the job completion in one transaction with lease fencing. Promoted files are removed if the transaction fails.
+8. **Recovery.** `orphanRecoveryManager.js` deletes abandoned staging directories after a grace period and never deletes files referenced by committed assets or held by an active lease.
+9. **Retrieval.** Assets are served by `GET /api/papers/:paperId/assets[/:assetId]`; status by `GET /api/papers/:paperId/extraction-status`.
+
+Assets are typed `figure`, `chart` or `table`, and stored as PNG, JPEG or WebP. Jobs retry up to 3 attempts. Detection is heuristic; figures with unusual layouts, scanned PDFs or missing captions may be missed or cropped imperfectly.
+
+---
+
+## 13. Testing and CI/CD
+
+**Backend** (`backend/`): the Node.js built-in test runner with Supertest.
+
+| Command | Scope |
 |---|---|
-| JWT Authentication | Identifies authenticated users |
-| bcryptjs | Hashes passwords before storage |
-| Secure Cookies | Protects authentication cookies |
-| Role-Based Access Control | Restricts functionality according to user roles |
-| Authorization Middleware | Checks permissions for protected operations |
-| Session Management | Controls session lifetime and expiration |
-| Rate Limiting | Restricts repeated login and recovery attempts |
-| Email Verification | Helps verify registered email addresses |
-| Environment Variables | Keeps sensitive configuration outside source code |
+| `npm test` | Full suite (`src/test/`), run sequentially |
+| `npm run test:fr08` | Structured summaries |
+| `npm run test:fr20` | Research exports |
+| `npm run test:fr26` | Public feed and post visibility |
+| `npm run test:fr29` | Post sharing |
+| `npm run test:fr30` | Private-post permissions |
 
-### Session Management
+Tests need a **separate, disposable PostgreSQL database**. Set `TEST_DATABASE_URL` (and `TEST_DATABASE_ALLOWED_TARGETS`, a JSON allow-list of host, port and database) and run `npm run migrate` against it first. Do not point tests at the application or a shared database.
 
-The application supports configurable session management.
+**Frontend** (`frontend/`): Playwright browser tests (`npm run test:fr26`, `npm run test:fr30`; run `npx playwright install chromium` first) and ESLint (`npm run lint`).
 
-Default configuration:
+**System testing:** `system_testing/` contains a separate black-box framework with its own documentation. `SYSTEM_TESTING.md` summarises it. The latest recorded run passed 60 of 64 cases; two cases (COL-001, PST-003) remained unresolved. This is not a claim of full requirement coverage.
 
-- Inactivity timeout: 30 minutes.
-- Maximum session lifetime: 8 hours.
+**CI** (`.github/workflows/ci.yml`) runs on pushes to `main` and `new`, and on pull requests to `main`: frontend lint and build; backend syntax checks, migrations on a PostgreSQL 16 service container, a schema sanity check, and `npm test`.
 
-These values can be modified through environment variables.
+**CD** (`.github/workflows/cd.yml`) runs after a successful CI on `main`, or manually. It builds artifacts, deploys staging, runs guarded production migrations, deploys production and checks health. Production requires the `production` GitHub Environment. Details are in [CD_SETUP.md](CD_SETUP.md). Whether any deployment is currently live was not verified.
 
 ---
 
-## 🧪 Running Tests
+## 14. Security Considerations
 
-The backend uses the Node.js built-in test runner and Supertest for automated testing.
+Implemented measures found in the source:
 
-Use a **separate disposable local PostgreSQL database** with `test` in its name. Do not run tests against the application database or a shared team/Neon database. The FR-26/FR-30 fixtures explicitly reject non-local database URLs.
+- Password hashing with bcrypt; JWT secret length enforced at startup; `httpOnly` session cookie.
+- Server-side session revocation and idle timeout.
+- Rate limiting on authentication-related endpoints.
+- CORS restricted to `FRONTEND_URL`; JSON bodies limited to 1 MB.
+- Upload restricted to `application/pdf` and 30 MiB, with a database `CHECK` as a second layer.
+- Role- and permission-based authorization on the server; parameterised queries via `pg`.
+- A production migration guard and a test-database allow-list to prevent tests running against real data.
+- Hashed, expiring, single-use tokens for password reset and email verification.
 
-For example, create `collaborative_research_test` once. In the terminal used for tests, set the local connection string (replace `YOUR_PASSWORD` with the actual local password):
+This is a student project and has **not** been through a formal security audit or penetration test. No claim of complete security is made. Operators should keep secrets out of version control, use HTTPS, rotate keys, disable `EXPOSE_DEV_RESET_TOKEN` in production, and review dependency advisories.
 
-**Windows PowerShell:**
+---
 
-```powershell
-$env:TEST_DATABASE_URL="postgresql://postgres:YOUR_PASSWORD@127.0.0.1:5432/collaborative_research_test"
-$env:DATABASE_URL=$env:TEST_DATABASE_URL
-```
+## 15. Known Limitations
 
-**macOS / Linux:**
+- Router-level authentication was confirmed for each module, but per-resource rules inside controllers and services (ownership checks, who may edit shared tags, and so on) were not audited line by line for this README.
+- The background workers start from `server.js`. The Vercel entry (`backend/api/index.js`) exports only the Express app, so extraction and summary jobs may not run on a purely serverless deployment. Confirm the worker hosting arrangement (the CD pipeline also references Render).
+- Figure/table extraction is heuristic.
+- AI features need a Gemini key and external availability; the tag-suggestion fallback is deterministic matching, not a language model.
+- No bootstrap procedure for the first `SYSTEM_ADMIN` is documented.
+- No screenshots, and no open-source license, are committed.
+- `backend/migrations/` (36 registered) and the legacy `database/` folder have diverged; system-testing documentation still refers to 35 migrations.
+- The system-testing folder was moved to `system_testing/`; its internal relative paths may need adjusting.
+- An earlier README recorded a full backend run (19 November 2026) with 897 passes, 92 failures and 46 cancellations at baseline commit `140250e`. Test results were not re-run for this document, so the current full-suite status is unknown.
 
-```bash
-export TEST_DATABASE_URL='postgresql://postgres:YOUR_PASSWORD@127.0.0.1:5432/collaborative_research_test'
-export DATABASE_URL="$TEST_DATABASE_URL"
-```
+---
 
-Keep a test JWT secret of at least 32 characters configured. With the test database selected, run `npm run migrate` from `backend` before the broad integration suite.
+## 16. Future Improvements
 
-To execute the backend test suite:
+These are suggestions, not implemented features.
 
-```bash
-cd backend
-npm test
-```
+- Real-time collaboration (WebSockets) for annotations and discussions.
+- A documented admin bootstrap script.
+- Better extraction for scanned or unusual-layout PDFs (for example OCR).
+- OpenAPI/Swagger generation for the API.
+- Broader automated coverage and a stable green full-suite baseline.
+- Dedicated worker deployment separate from the serverless API.
+- Screenshots and a demo dataset.
 
-Tests are intended to validate important application functionality, including:
+---
 
-- Authentication.
-- Authorization.
-- Request validation.
-- API behavior.
-- Core backend operations.
+## 17. Troubleshooting
 
-Refer to `backend/package.json` for the available test scripts. Focused suites run from `backend`:
-
-| Command | Coverage |
+| Symptom | Likely cause and fix |
 |---|---|
-| `npm run test:fr08` | Structured summaries, worker/database behavior, and source validation |
-| `npm run test:fr20` | Research exports, PDF content, and saved-data snapshots |
-| `npm run test:fr26` | Public-feed/API checks and FR-25 visibility regressions |
-| `npm run test:fr29` | Post sharing, shareable links, platform references, and anti-disclosure regressions |
-| `npm run test:fr30` | Private-post permissions plus FR-25/FR-26 backend/API regressions |
-
-For frontend browser checks, use a terminal with the same local `TEST_DATABASE_URL`, then run from `frontend`:
-
-```bash
-npx playwright install chromium
-npm run test:fr30
-npm run test:fr26
-npm run lint
-npm run build
-```
-
-The Playwright configurations build the actual frontend, create isolated local database schemas, and start their own API/preview servers on ports **5056** and **5176**. Keep those ports free. Browser scenarios cover desktop/mobile and light/dark themes; a separately running frontend is not required. Test reports/screenshots are ignored by Git. `PLAYWRIGHT_CHROMIUM_EXECUTABLE` can select an already installed Chromium.
-
-**Recorded FR-30 validation (19 November 2026):** 52 focused backend/API checks and 100 browser scenarios passed; the production build passed and lint had 0 errors with 62 pre-existing warnings. The full backend suite was not fully passing: baseline `140250e` had 897 passes, 92 failures and 46 cancellations; FR-30 code `0550ef7` had 917 passes with the same failures/cancellations and matching failure records. These are local validation results, not GitHub Actions checks or a guarantee of external Gemini/SMTP/bibliographic-service availability.
+| Backend exits with `JWT_SECRET` error | Set `JWT_SECRET` to at least 32 characters in `backend/.env` |
+| Backend exits on missing `DATABASE_URL` or cannot connect | Check the connection string, that PostgreSQL is running, and SSL settings for hosted databases |
+| Tables are missing | Run `npm run migrate` in `backend/` |
+| Frontend shows network or CORS errors | Start the backend, confirm `FRONTEND_URL` matches the frontend origin and `API_PROXY_TARGET` is correct |
+| Port already in use | Change `PORT` (and `API_PROXY_TARGET`) or stop the other process |
+| `npm` blocked by execution policy on Windows | Run PowerShell as needed with `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, or use Command Prompt |
+| Summaries or AI tags unavailable | Set `GEMINI_API_KEY`; check the model name and API quota |
+| Verification or reset emails not arriving | Check `EMAIL_SERVICE_MODE`; `console` mode prints to the server log instead of sending |
 
 ---
 
-## 🌿 Git Workflow
+## 18. Contributing and Git Workflow
 
-This project uses Git and GitHub for collaborative development.
+1. Update your local `main`, then create a feature branch: `git checkout -b feature/short-description`.
+2. Make focused changes and run `npm run lint` / `npm run build` (frontend) and the relevant backend tests.
+3. Commit with a clear message, push the branch, and open a pull request against `main`.
+4. Do not commit `.env` files, credentials, uploaded PDFs or generated test output.
 
-Contributors should work on separate feature branches instead of directly modifying the `main` branch.
-
-### 1. Get the Latest Changes
-
-```bash
-git checkout main
-git pull origin main
-```
-
-### 2. Create a Feature Branch
-
-```bash
-git checkout -b feature/your-feature-name
-```
-
-Example:
-
-```bash
-git checkout -b feature/researcher-profile
-```
-
-### 3. Make Changes and Commit
-
-```bash
-git add .
-git commit -m "Add researcher profile functionality"
-```
-
-### 4. Push Your Branch
-
-```bash
-git push -u origin feature/your-feature-name
-```
-
-### 5. Create a Pull Request
-
-1. Open the repository on GitHub.
-2. Navigate to the Pull Requests section.
-3. Create a new pull request.
-4. Select your feature branch as the source.
-5. Select `main` as the target branch.
-6. Describe the changes you have made.
-7. Request a review from your teammates.
-8. Resolve any requested changes.
-9. Merge the pull request after approval.
-
-This workflow keeps the main branch organized and makes collaboration easier.
-
-When working from a fork, `origin` usually refers to your fork. Sync your fork's `main` with the group repository before creating a branch when you need the latest team changes. For a fork PR, select the **group repository / `main`** as the base and **your fork / feature branch** as the head. A branch in the group repository can instead be compared directly with group `main`.
-
-Updating `main` does not automatically update existing feature branches. Resolve conflicts and rerun affected checks after combining changes. GitHub's “no conflicts” message describes mergeability; it does not mean tests have run.
+CI must pass before changes reach `main`.
 
 ---
 
-## 🛠️ Troubleshooting
+## 19. Contributors
 
-Here are some common problems you might encounter while setting up the application.
+Names below come from `git shortlog` (commit authors on all branches, as of the last inspection). Some people appear under more than one identity. This reflects commit authorship only, not roles or the amount of work.
 
-### 1. Missing JWT_SECRET
+| Author (as recorded in Git) |
+|---|
+| Om! / Patel Om Bhaveshbhai |
+| shyam-ramani / shyamramani |
+| Vikas-soni11 |
+| Bhavi Rana |
+| Muktik1705 |
+| Dhruv Sodvadiya / dhruvsodvadiya |
+| Het Prajapati |
 
-**Possible error:**
-
-```text
-Missing required environment variable: JWT_SECRET
-```
-
-**Solution:**
-
-- Make sure `backend/.env` exists.
-- Add a valid `JWT_SECRET`.
-- Restart the backend server.
-
-### 2. PostgreSQL Connection Error
-
-**Possible error:**
-
-```text
-password authentication failed for user "postgres"
-```
-
-**Solution:**
-
-- Verify your PostgreSQL username and password.
-- Make sure PostgreSQL is running.
-- Check the `DATABASE_URL` in `backend/.env`.
-- Ensure that the `research_explorer` database exists.
-
-### 3. npm Execution Policy Error on Windows
-
-**Possible error:**
-
-```text
-npm.ps1 cannot be loaded because running scripts is disabled
-```
-
-**Solution:**
-
-Use the Windows command wrapper:
-
-```powershell
-npm.cmd install
-```
-
-To run development scripts:
-
-```powershell
-npm.cmd run dev
-```
-
-### 4. Port Already in Use
-
-If the backend or frontend port is already occupied:
-
-- Stop the process using that port.
-- Alternatively, configure a different available port.
-- Restart the application.
-
-### 5. Frontend Cannot Connect to Backend
-
-Check the following:
-
-- The backend server is running.
-- The API base URL is correct.
-- The configured frontend and backend ports are correct.
-- The backend CORS configuration allows the frontend origin.
-
-### 6. AI Summary Provider or Configuration Errors
-
-- Verify `GEMINI_API_KEY` and the summary model in the backend process, then restart it after changes.
-- HTTP 503 indicates temporary provider unavailability; bounded retries may still fail. Replacing a key does not automatically resolve it.
-- A PDF.js `standardFontDataUrl` warning is distinct from a Gemini rejection or PostgreSQL connection error. Check the actual request/job error.
-- Generate and save a new summary successfully before expecting it in another research export.
-
-### 7. Missing Schema or Test-Server Errors
-
-- Missing relations/columns or export-schema errors require checking registered migrations against the intended database.
-- For PostgreSQL `ENOTFOUND`, `ECONNRESET`, or timeouts, check DNS/network access, credentials, and database availability.
-- A frontend proxy HTTP 502 can indicate an unavailable backend; inspect its terminal output.
-- Stop old browser-test API/preview processes if ports 5056 or 5176 are already occupied.
+The repository owner on GitHub is `omp091220-git`. Further contributors may exist beyond the ten most-active identities listed by Git.
 
 ---
 
-## 🚀 Future Enhancements
+## 20. License
 
-Some potential areas for future development include:
-
-- More advanced AI-powered research recommendations.
-- Improved research analytics and insights.
-- Enhanced collaborative research workflows.
-- Additional institutional integrations.
-- Advanced research paper discovery.
-- Improved application scalability and performance.
-- Expanded monitoring and reporting capabilities.
-
-These enhancements can further improve the platform and its usefulness to academic communities.
-
----
-
-## 🤝 Contributing
-
-Contributions from developers, students, and researchers are welcome.
-
-If you want to contribute:
-
-1. Fork or clone the repository.
-2. Create a dedicated feature branch.
-3. Implement your changes.
-4. Test your implementation.
-5. Commit your changes with meaningful messages.
-6. Push your branch to GitHub.
-7. Open a Pull Request for review.
-
-Please maintain readable code, follow the existing project structure, and avoid committing confidential information.
-
----
-
-## 📜 License
-
-This project is developed as a collaborative academic software engineering project.
-
-A specific open-source license should be added to the repository before distributing the project under an open-source license.
-
----
-
-## 👨‍💻 Project Repository
-
-**GitHub:** https://github.com/omp091220-git/Collaborative-Research-Paper-Explorer
-
-Developed as a collaborative academic project with the goal of making research more accessible, organized, and collaborative.
-
-⭐ If you find this project interesting, consider giving the repository a star!
-
----
-
-**Collaborative Research Paper Explorer — Making Academic Research Smarter and More Connected.**
+No license file exists in this repository. No open-source license has been specified, so all rights are reserved by the authors by default. The project is an academic submission; add a `LICENSE` file before any redistribution.
