@@ -245,15 +245,15 @@ html:not(.dark) ::-webkit-scrollbar-thumb {
   }
 
   .animate-fadeIn {
-    animation: fadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    animation: fadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   .animate-scaleUp {
-    animation: scaleUp 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    animation: scaleUp 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   .animate-slideRight {
-    animation: slideRight 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    animation: slideRight 0.22s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   .animate-shimmer {

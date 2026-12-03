@@ -38,7 +38,9 @@ async function requestSummary(req,res,next) {
    const isServerless = Boolean(process.env.VERCEL || process.env.VERCEL_ENV);
    if (isServerless) {
     await dispatch(reserved).finally(release);
-    return res.status(202).json({summary:publicJob});
+    const finished = await repo.findJob(req.params.paperId,type,summaryModel());
+    const result = finished || publicJob;
+    return res.status(result.status==='completed'?200:202).json({summary:result});
    }
    res.status(202).json({summary:publicJob});
    void dispatch(reserved).finally(release);
