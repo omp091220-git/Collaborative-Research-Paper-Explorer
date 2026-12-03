@@ -46,7 +46,7 @@ export default function SettingsPage() {
           </div>
           <div>
             <h3 className="text-base font-bold text-theme-main">
-              Session Inactivity Policy (FR-04)
+              Session Inactivity Policy
             </h3>
             <p className="text-xs text-theme-secondary font-medium">
               Automatic idle expiration for institutional security compliance

@@ -119,6 +119,7 @@ export const searchPapersByHierarchicalTag = async ({
       FROM topic_tags
       WHERE ($1::uuid IS NOT NULL AND id = $1)
          OR ($2::varchar IS NOT NULL AND slug = $2)
+         OR ($2::varchar IS NOT NULL AND id IN (SELECT canonical_tag_id FROM tag_aliases WHERE alias_slug = $2))
       UNION ALL
       SELECT c.id, c.parent_id, c.slug, c.name, tt.depth + 1
       FROM topic_tags c

@@ -475,7 +475,7 @@ export default function PaperDetailsPage() {
   // Dedicated Full-Screen Research Workspace when on the PDF tab
   if (activeTab === 'pdf') {
     return (
-      <div className="h-screen w-screen overflow-hidden flex flex-col bg-slate-950">
+      <div className="h-screen w-full overflow-hidden flex flex-col bg-theme-main">
         <PaperPdfViewer
           paperId={paper.id}
           paper={paper}

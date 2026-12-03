@@ -77,7 +77,7 @@ export default function RecommendedPapersModal({ paper, onClose, onRefreshPapers
             <div className="flex items-center gap-2">
               <span className="text-xl">✨</span>
               <h3 className="font-bold text-theme-main text-lg">
-                Related Literature Recommendations (FR-14)
+                Related Literature Recommendations
               </h3>
             </div>
             <p className="text-xs text-theme-muted mt-1 line-clamp-1">

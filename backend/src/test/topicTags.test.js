@@ -77,25 +77,14 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
       UPDATE users SET role = 'SYSTEM_ADMIN' WHERE id = '${adminUser.id}';
     `);
 
-    // Clean ONLY FR-10 test-owned tags safely bottom-up (leaves first) to respect RESTRICT FK
+    // Clean ONLY FR-10 test-owned tags (requiring both test-user ownership AND fr10_ slug prefix)
     let rowsDeleted = 1;
     while (rowsDeleted > 0) {
       const del = await client.query(`
         DELETE FROM topic_tags 
         WHERE id NOT IN (SELECT DISTINCT parent_id FROM topic_tags WHERE parent_id IS NOT NULL)
-          AND (
-            created_by IN ('${adminUser.id}', '${researcherUser.id}', '${studentUser.id}')
-            OR slug IN (
-              'energy', 'computer_science', 'artificial_intelligence', 'quantum_computing',
-              'green_energy', 'solar_panels', 'perovskite_cells', 'wind_energy', 'fossil_fuels',
-              'coal', 'history', 'temp_category', 'renamed_category', 'alpha_tech', 'beta_systems',
-              'gamma_core', 'brand_new_category', 'robotics', 'advanced_robotics',
-              'parent_for_deletion', 'child_for_deletion', 'rbac_test_subject',
-              'admin_delete_subject', 'self_parent_test'
-            )
-            OR slug LIKE 'safe_param_test_%'
-            OR slug LIKE 'concurrent_%'
-          )
+          AND created_by IN ('${adminUser.id}', '${researcherUser.id}', '${studentUser.id}')
+          AND slug LIKE 'fr10\\_%' ESCAPE '\\'
       `);
       rowsDeleted = del.rowCount;
     }
@@ -109,19 +98,8 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
           const del = await client.query(`
             DELETE FROM topic_tags 
             WHERE id NOT IN (SELECT DISTINCT parent_id FROM topic_tags WHERE parent_id IS NOT NULL)
-              AND (
-                created_by IN ('${adminUser.id}', '${researcherUser.id}', '${studentUser.id}')
-                OR slug IN (
-                  'energy', 'computer_science', 'artificial_intelligence', 'quantum_computing',
-                  'green_energy', 'solar_panels', 'perovskite_cells', 'wind_energy', 'fossil_fuels',
-                  'coal', 'history', 'temp_category', 'renamed_category', 'alpha_tech', 'beta_systems',
-                  'gamma_core', 'brand_new_category', 'robotics', 'advanced_robotics',
-                  'parent_for_deletion', 'child_for_deletion', 'rbac_test_subject',
-                  'admin_delete_subject', 'self_parent_test'
-                )
-                OR slug LIKE 'safe_param_test_%'
-                OR slug LIKE 'concurrent_%'
-              )
+              AND created_by IN ('${adminUser.id}', '${researcherUser.id}', '${studentUser.id}')
+              AND slug LIKE 'fr10\\_%' ESCAPE '\\'
           `);
           rowsDeleted = del.rowCount;
         }
@@ -256,42 +234,42 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
     it('B11: Create a valid root tag (Energy)', async () => {
       const tag = await tagService.createTag({
         name: 'Energy',
-        slug: 'energy',
+        slug: 'fr10_energy',
         description: 'Global energy technologies and policies',
         createdBy: researcherUser.id,
       });
       assert.ok(tag.id, 'Returns tag ID');
       assert.strictEqual(tag.name, 'Energy');
-      assert.strictEqual(tag.slug, 'energy');
+      assert.strictEqual(tag.slug, 'fr10_energy');
       assert.strictEqual(tag.parent_id, null);
-      assert.strictEqual(tag.canonical_path, 'energy');
+      assert.strictEqual(tag.canonical_path, 'fr10_energy');
     });
 
     it('B12: Create a second independent root tag (Computer Science)', async () => {
       const tag = await tagService.createTag({
         name: 'Computer Science',
-        slug: 'computer_science',
+        slug: 'fr10_computer_science',
         createdBy: researcherUser.id,
       });
       assert.ok(tag.id);
-      assert.strictEqual(tag.slug, 'computer_science');
+      assert.strictEqual(tag.slug, 'fr10_computer_science');
       assert.strictEqual(tag.parent_id, null);
-      assert.strictEqual(tag.canonical_path, 'computer_science');
+      assert.strictEqual(tag.canonical_path, 'fr10_computer_science');
     });
 
     it('B13: Verify slug auto-generation from name when slug is omitted', async () => {
       const tag = await tagService.createTag({
-        name: 'Quantum Computing',
+        name: 'FR10 Quantum Computing',
         createdBy: researcherUser.id,
       });
-      assert.strictEqual(tag.slug, 'quantum_computing');
-      assert.strictEqual(tag.canonical_path, 'quantum_computing');
+      assert.strictEqual(tag.slug, 'fr10_quantum_computing');
+      assert.strictEqual(tag.canonical_path, 'fr10_quantum_computing');
     });
 
     it('B14: Verify timestamps are populated upon creation', async () => {
       const tag = await tagService.createTag({
         name: 'Artificial Intelligence',
-        slug: 'artificial_intelligence',
+        slug: 'fr10_artificial_intelligence',
         createdBy: researcherUser.id,
       });
       assert.ok(tag.created_at instanceof Date || typeof tag.created_at === 'string');
@@ -335,7 +313,7 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
         async () => {
           await tagService.createTag({
             name: 'Energy Duplicate',
-            slug: 'energy',
+            slug: 'fr10_energy',
             createdBy: researcherUser.id,
           });
         },
@@ -357,40 +335,40 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
     let solarPanelsId;
 
     before(async () => {
-      const energy = await tagRepo.findTagBySlugAndParent('energy', null);
+      const energy = await tagRepo.findTagBySlugAndParent('fr10_energy', null);
       energyId = energy.id;
     });
 
     it('C21: Create a child tag under an existing root (Energy -> Green Energy)', async () => {
       const child = await tagService.createTag({
         name: 'Green Energy',
-        slug: 'green_energy',
+        slug: 'fr10_green_energy',
         parentId: energyId,
         createdBy: researcherUser.id,
       });
       greenEnergyId = child.id;
       assert.ok(child.id);
       assert.strictEqual(child.parent_id, energyId);
-      assert.strictEqual(child.canonical_path, 'energy::green_energy');
+      assert.strictEqual(child.canonical_path, 'fr10_energy::fr10_green_energy');
     });
 
     it('C22: Create a grandchild tag (Energy -> Green Energy -> Solar Panels)', async () => {
       const grandchild = await tagService.createTag({
         name: 'Solar Panels',
-        slug: 'solar_panels',
+        slug: 'fr10_solar_panels',
         parentId: greenEnergyId,
         createdBy: researcherUser.id,
       });
       solarPanelsId = grandchild.id;
       assert.ok(grandchild.id);
       assert.strictEqual(grandchild.parent_id, greenEnergyId);
-      assert.strictEqual(grandchild.canonical_path, 'energy::green_energy::solar_panels');
+      assert.strictEqual(grandchild.canonical_path, 'fr10_energy::fr10_green_energy::fr10_solar_panels');
     });
 
     it('C23: Create a tag at level 4 (Energy -> Green Energy -> Solar Panels -> Perovskite Cells)', async () => {
       const level4 = await tagService.createTag({
         name: 'Perovskite Cells',
-        slug: 'perovskite_cells',
+        slug: 'fr10_perovskite_cells',
         parentId: solarPanelsId,
         createdBy: researcherUser.id,
       });
@@ -398,36 +376,36 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
       assert.strictEqual(level4.parent_id, solarPanelsId);
       assert.strictEqual(
         level4.canonical_path,
-        'energy::green_energy::solar_panels::perovskite_cells'
+        'fr10_energy::fr10_green_energy::fr10_solar_panels::fr10_perovskite_cells'
       );
     });
 
     it('C24: Create a sibling child tag under Green Energy (Wind Energy)', async () => {
       const wind = await tagService.createTag({
         name: 'Wind Energy',
-        slug: 'wind_energy',
+        slug: 'fr10_wind_energy',
         parentId: greenEnergyId,
         createdBy: researcherUser.id,
       });
-      assert.strictEqual(wind.canonical_path, 'energy::green_energy::wind_energy');
+      assert.strictEqual(wind.canonical_path, 'fr10_energy::fr10_green_energy::fr10_wind_energy');
     });
 
     it('C25: Create a second branch under Energy (Energy -> Fossil Fuels -> Coal)', async () => {
       const fossil = await tagService.createTag({
         name: 'Fossil Fuels',
-        slug: 'fossil_fuels',
+        slug: 'fr10_fossil_fuels',
         parentId: energyId,
         createdBy: researcherUser.id,
       });
-      assert.strictEqual(fossil.canonical_path, 'energy::fossil_fuels');
+      assert.strictEqual(fossil.canonical_path, 'fr10_energy::fr10_fossil_fuels');
 
       const coal = await tagService.createTag({
         name: 'Coal',
-        slug: 'coal',
+        slug: 'fr10_coal',
         parentId: fossil.id,
         createdBy: researcherUser.id,
       });
-      assert.strictEqual(coal.canonical_path, 'energy::fossil_fuels::coal');
+      assert.strictEqual(coal.canonical_path, 'fr10_energy::fr10_fossil_fuels::fr10_coal');
     });
 
     it('C26: Reject child creation with nonexistent parent UUID (404 Not Found)', async () => {
@@ -470,7 +448,7 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
         async () => {
           await tagService.createTag({
             name: 'Solar Panels Duplicate',
-            slug: 'solar_panels',
+            slug: 'fr10_solar_panels',
             parentId: greenEnergyId,
             createdBy: researcherUser.id,
           });
@@ -484,25 +462,25 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
     });
 
     it('C29: Allow the same child slug under different parents', async () => {
-      // E.g. 'history' under Computer Science and 'history' under Energy
-      const cs = await tagRepo.findTagBySlugAndParent('computer_science', null);
+      // E.g. 'fr10_history' under Computer Science and 'fr10_history' under Energy
+      const cs = await tagRepo.findTagBySlugAndParent('fr10_computer_science', null);
       const tag1 = await tagService.createTag({
         name: 'History',
-        slug: 'history',
+        slug: 'fr10_history',
         parentId: energyId,
         createdBy: researcherUser.id,
       });
       const tag2 = await tagService.createTag({
         name: 'History',
-        slug: 'history',
+        slug: 'fr10_history',
         parentId: cs.id,
         createdBy: researcherUser.id,
       });
       assert.ok(tag1.id);
       assert.ok(tag2.id);
       assert.notStrictEqual(tag1.id, tag2.id);
-      assert.strictEqual(tag1.canonical_path, 'energy::history');
-      assert.strictEqual(tag2.canonical_path, 'computer_science::history');
+      assert.strictEqual(tag1.canonical_path, 'fr10_energy::fr10_history');
+      assert.strictEqual(tag2.canonical_path, 'fr10_computer_science::fr10_history');
     });
 
     it('C30: Verify that a failed child creation leaves no partial database record', async () => {
@@ -510,7 +488,7 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
       try {
         await tagService.createTag({
           name: 'Fail Tag',
-          slug: 'solar_panels', // Collision with existing under greenEnergyId
+          slug: 'fr10_solar_panels', // Collision with existing under greenEnergyId
           parentId: greenEnergyId,
         });
       } catch {
@@ -530,9 +508,9 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
     let solarTag;
 
     before(async () => {
-      energyTag = await tagRepo.findTagBySlugAndParent('energy', null);
-      greenEnergyTag = await tagRepo.findTagBySlugAndParent('green_energy', energyTag.id);
-      solarTag = await tagRepo.findTagBySlugAndParent('solar_panels', greenEnergyTag.id);
+      energyTag = await tagRepo.findTagBySlugAndParent('fr10_energy', null);
+      greenEnergyTag = await tagRepo.findTagBySlugAndParent('fr10_green_energy', energyTag.id);
+      solarTag = await tagRepo.findTagBySlugAndParent('fr10_solar_panels', greenEnergyTag.id);
     });
 
     it('D31: Retrieve a single tag by ID with parent details', async () => {
@@ -541,37 +519,37 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
       assert.strictEqual(tag.name, 'Green Energy');
       assert.strictEqual(tag.parent_id, energyTag.id);
       assert.strictEqual(tag.parent_name, 'Energy');
-      assert.strictEqual(tag.parent_slug, 'energy');
-      assert.strictEqual(tag.canonical_path, 'energy::green_energy');
+      assert.strictEqual(tag.parent_slug, 'fr10_energy');
+      assert.strictEqual(tag.canonical_path, 'fr10_energy::fr10_green_energy');
     });
 
     it('D32: Retrieve a tag with immediate children list', async () => {
       const tag = await tagService.getTagById(greenEnergyTag.id);
       assert.ok(Array.isArray(tag.children));
       const slugs = tag.children.map((c) => c.slug);
-      assert.ok(slugs.includes('solar_panels'));
-      assert.ok(slugs.includes('wind_energy'));
+      assert.ok(slugs.includes('fr10_solar_panels'));
+      assert.ok(slugs.includes('fr10_wind_energy'));
     });
 
     it('D33: Retrieve immediate children via getChildren service', async () => {
       const children = await tagService.getChildren(energyTag.id);
       assert.ok(children.length >= 2);
       const slugs = children.map((c) => c.slug);
-      assert.ok(slugs.includes('green_energy'));
-      assert.ok(slugs.includes('fossil_fuels'));
+      assert.ok(slugs.includes('fr10_green_energy'));
+      assert.ok(slugs.includes('fr10_fossil_fuels'));
     });
 
     it('D34: Retrieve ancestors in correct order (root to direct parent)', async () => {
       const tag = await tagRepo.findTagById(solarTag.id);
       assert.ok(Array.isArray(tag.ancestors));
       assert.strictEqual(tag.ancestors.length, 2);
-      assert.strictEqual(tag.ancestors[0].slug, 'energy');
-      assert.strictEqual(tag.ancestors[1].slug, 'green_energy');
+      assert.strictEqual(tag.ancestors[0].slug, 'fr10_energy');
+      assert.strictEqual(tag.ancestors[1].slug, 'fr10_green_energy');
     });
 
     it('D35: Retrieve complete path from root to leaf', async () => {
       const tag = await tagRepo.findTagById(solarTag.id);
-      assert.strictEqual(tag.canonical_path, 'energy::green_energy::solar_panels');
+      assert.strictEqual(tag.canonical_path, 'fr10_energy::fr10_green_energy::fr10_solar_panels');
     });
 
     it('D36: Handle a root tag correctly (null parent, empty ancestors, self canonical path)', async () => {
@@ -579,13 +557,13 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
       assert.strictEqual(tag.parent_id, null);
       assert.strictEqual(tag.parent_name, null);
       assert.deepStrictEqual(tag.ancestors, []);
-      assert.strictEqual(tag.canonical_path, 'energy');
+      assert.strictEqual(tag.canonical_path, 'fr10_energy');
     });
 
     it('D37: Handle a leaf tag correctly (empty children array)', async () => {
       const coal = await tagRepo.findTagBySlugAndParent(
-        'coal',
-        (await tagRepo.findTagBySlugAndParent('fossil_fuels', energyTag.id)).id
+        'fr10_coal',
+        (await tagRepo.findTagBySlugAndParent('fr10_fossil_fuels', energyTag.id)).id
       );
       const tag = await tagService.getTagById(coal.id);
       assert.strictEqual(tag.children.length, 0);
@@ -594,20 +572,20 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
     it('D38: Retrieve a complete subtree nested hierarchy', async () => {
       const tree = await tagService.getTagTree(energyTag.id);
       assert.strictEqual(tree.length, 1);
-      assert.strictEqual(tree[0].slug, 'energy');
+      assert.strictEqual(tree[0].slug, 'fr10_energy');
       assert.ok(tree[0].children.length >= 2);
 
-      const greenBranch = tree[0].children.find((c) => c.slug === 'green_energy');
+      const greenBranch = tree[0].children.find((c) => c.slug === 'fr10_green_energy');
       assert.ok(greenBranch);
-      assert.ok(greenBranch.children.some((c) => c.slug === 'solar_panels'));
+      assert.ok(greenBranch.children.some((c) => c.slug === 'fr10_solar_panels'));
     });
 
     it('D39: Retrieve full forest when rootId is null', async () => {
       const forest = await tagService.getTagTree(null);
       assert.ok(forest.length >= 2);
       const slugs = forest.map((r) => r.slug);
-      assert.ok(slugs.includes('energy'));
-      assert.ok(slugs.includes('computer_science'));
+      assert.ok(slugs.includes('fr10_energy'));
+      assert.ok(slugs.includes('fr10_computer_science'));
     });
 
     it('D40: Return 404 for nonexistent tag ID', async () => {
@@ -631,9 +609,9 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
     });
 
     it('D42: Verify listTags supports search filtering and pagination', async () => {
-      const res = await tagService.listTags({ search: 'solar', page: 1, limit: 10 });
+      const res = await tagService.listTags({ search: 'fr10_solar', page: 1, limit: 10 });
       assert.ok(res.tags.length >= 1);
-      assert.ok(res.tags.some((t) => t.slug === 'solar_panels'));
+      assert.ok(res.tags.some((t) => t.slug === 'fr10_solar_panels'));
       assert.strictEqual(res.pagination.page, 1);
       assert.strictEqual(res.pagination.limit, 10);
     });
@@ -655,12 +633,12 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
     let tempTag;
 
     before(async () => {
-      energyTag = await tagRepo.findTagBySlugAndParent('energy', null);
-      csTag = await tagRepo.findTagBySlugAndParent('computer_science', null);
+      energyTag = await tagRepo.findTagBySlugAndParent('fr10_energy', null);
+      csTag = await tagRepo.findTagBySlugAndParent('fr10_computer_science', null);
 
       tempTag = await tagService.createTag({
         name: 'Temp Category',
-        slug: 'temp_category',
+        slug: 'fr10_temp_category',
         parentId: energyTag.id,
         description: 'Temporary testing tag',
         createdBy: researcherUser.id,
@@ -677,10 +655,10 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
 
     it('E45: Update tag slug and verify updated canonical path', async () => {
       const updated = await tagService.updateTag(tempTag.id, {
-        slug: 'renamed_category',
+        slug: 'fr10_renamed_category',
       });
-      assert.strictEqual(updated.slug, 'renamed_category');
-      assert.strictEqual(updated.canonical_path, 'energy::renamed_category');
+      assert.strictEqual(updated.slug, 'fr10_renamed_category');
+      assert.strictEqual(updated.canonical_path, 'fr10_energy::fr10_renamed_category');
     });
 
     it('E46: Update tag description', async () => {
@@ -707,7 +685,7 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
 
     it('E48: Reject moving a parent beneath one of its descendants (Cycle Detection 409)', async () => {
       // Attempt to move Energy under Green Energy or Solar Panels
-      const greenEnergy = await tagRepo.findTagBySlugAndParent('green_energy', energyTag.id);
+      const greenEnergy = await tagRepo.findTagBySlugAndParent('fr10_green_energy', energyTag.id);
       await assert.rejects(
         async () => {
           await tagService.updateTag(energyTag.id, {
@@ -723,8 +701,8 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
     });
 
     it('E49: Reject reparenting to a conflicting sibling slug', async () => {
-      // In CS we have 'history'. If we try to move energy::history to CS, it should conflict with cs::history
-      const energyHistory = await tagRepo.findTagBySlugAndParent('history', energyTag.id);
+      // In CS we have 'fr10_history'. If we try to move fr10_energy::fr10_history to CS, it should conflict with fr10_computer_science::fr10_history
+      const energyHistory = await tagRepo.findTagBySlugAndParent('fr10_history', energyTag.id);
       await assert.rejects(
         async () => {
           await tagService.updateTag(energyHistory.id, {
@@ -744,7 +722,7 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
         parentId: csTag.id,
       });
       assert.strictEqual(updated.parent_id, csTag.id);
-      assert.strictEqual(updated.canonical_path, 'computer_science::renamed_category');
+      assert.strictEqual(updated.canonical_path, 'fr10_computer_science::fr10_renamed_category');
     });
 
     it('E51: Successfully promote a child tag to a root tag (parentId: null)', async () => {
@@ -752,23 +730,23 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
         parentId: null,
       });
       assert.strictEqual(updated.parent_id, null);
-      assert.strictEqual(updated.canonical_path, 'renamed_category');
+      assert.strictEqual(updated.canonical_path, 'fr10_renamed_category');
     });
 
     it('E52: Verify descendant paths are automatically updated when an ancestor is renamed', async () => {
       // Let's create Ancestor A -> Child B -> Grandchild C
-      const tagA = await tagService.createTag({ name: 'Alpha Tech', slug: 'alpha_tech' });
-      const tagB = await tagService.createTag({ name: 'Beta Systems', slug: 'beta_systems', parentId: tagA.id });
-      const tagC = await tagService.createTag({ name: 'Gamma Core', slug: 'gamma_core', parentId: tagB.id });
+      const tagA = await tagService.createTag({ name: 'Alpha Tech', slug: 'fr10_alpha_tech', createdBy: researcherUser.id });
+      const tagB = await tagService.createTag({ name: 'Beta Systems', slug: 'fr10_beta_systems', parentId: tagA.id, createdBy: researcherUser.id });
+      const tagC = await tagService.createTag({ name: 'Gamma Core', slug: 'fr10_gamma_core', parentId: tagB.id, createdBy: researcherUser.id });
 
-      assert.strictEqual(tagC.canonical_path, 'alpha_tech::beta_systems::gamma_core');
+      assert.strictEqual(tagC.canonical_path, 'fr10_alpha_tech::fr10_beta_systems::fr10_gamma_core');
 
-      // Rename Alpha Tech slug to 'alpha_prime'
-      await tagService.updateTag(tagA.id, { slug: 'alpha_prime' });
+      // Rename Alpha Tech slug to 'fr10_alpha_prime'
+      await tagService.updateTag(tagA.id, { slug: 'fr10_alpha_prime' });
 
       // Inquire tagC again
       const refreshedC = await tagService.getTagById(tagC.id);
-      assert.strictEqual(refreshedC.canonical_path, 'alpha_prime::beta_systems::gamma_core');
+      assert.strictEqual(refreshedC.canonical_path, 'fr10_alpha_prime::fr10_beta_systems::fr10_gamma_core');
 
       // Clean up test branches
       await pool.query('DELETE FROM topic_tags WHERE id IN ($1, $2, $3)', [tagC.id, tagB.id, tagA.id]);
@@ -794,12 +772,12 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
     before(async () => {
       parentTag = await tagService.createTag({
         name: 'Parent For Deletion',
-        slug: 'parent_for_deletion',
+        slug: 'fr10_parent_for_deletion',
         createdBy: adminUser.id,
       });
       leafTag = await tagService.createTag({
         name: 'Child For Deletion',
-        slug: 'child_for_deletion',
+        slug: 'fr10_child_for_deletion',
         parentId: parentTag.id,
         createdBy: adminUser.id,
       });
@@ -875,14 +853,14 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
         headers: authHeaders(researcherToken),
         body: JSON.stringify({
           name: 'Robotics',
-          slug: 'robotics',
+          slug: 'fr10_robotics',
           description: 'Autonomous robotics and perception',
         }),
       });
       assert.strictEqual(res.status, 201);
       const json = await res.json();
       assert.ok(json.tag);
-      assert.strictEqual(json.tag.slug, 'robotics');
+      assert.strictEqual(json.tag.slug, 'fr10_robotics');
       createdTagId = json.tag.id;
     });
 
@@ -926,7 +904,7 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
       assert.strictEqual(res.status, 200);
       const json = await res.json();
       assert.strictEqual(json.tag.id, createdTagId);
-      assert.strictEqual(json.tag.slug, 'robotics');
+      assert.strictEqual(json.tag.slug, 'fr10_robotics');
     });
 
     it('G69: GET /api/tags/:id returns 404 for nonexistent tag', async () => {
@@ -996,7 +974,7 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
     before(async () => {
       const tag = await tagService.createTag({
         name: 'RBAC Test Subject',
-        slug: 'rbac_test_subject',
+        slug: 'fr10_rbac_test_subject',
         createdBy: adminUser.id,
       });
       testTagId = tag.id;
@@ -1063,7 +1041,7 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
     it('H85: System Admin CAN delete tags (200 OK)', async () => {
       const tempLeaf = await tagService.createTag({
         name: 'Admin Delete Subject',
-        slug: 'admin_delete_subject',
+        slug: 'fr10_admin_delete_subject',
         createdBy: adminUser.id,
       });
       const res = await fetch(`${baseUrl}/api/tags/${tempLeaf.id}`, {
@@ -1098,7 +1076,8 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
       await assert.rejects(
         async () => {
           await pool.query(
-            "INSERT INTO topic_tags (name, slug) VALUES ('Energy Duplicate', 'energy')"
+            `INSERT INTO topic_tags (name, slug, created_by) VALUES ('Energy Duplicate', 'fr10_energy', $1)`,
+            [researcherUser.id]
           );
         },
         (err) => {
@@ -1110,12 +1089,12 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
     });
 
     it('I88: Direct INSERT with duplicate sibling slug violates uq_topic_tags_global_sibling_slug (23505)', async () => {
-      const energy = await tagRepo.findTagBySlugAndParent('energy', null);
+      const energy = await tagRepo.findTagBySlugAndParent('fr10_energy', null);
       await assert.rejects(
         async () => {
           await pool.query(
-            "INSERT INTO topic_tags (name, slug, parent_id) VALUES ('Green Duplicate', 'green_energy', $1)",
-            [energy.id]
+            `INSERT INTO topic_tags (name, slug, parent_id, created_by) VALUES ('Green Duplicate', 'fr10_green_energy', $1, $2)`,
+            [energy.id, researcherUser.id]
           );
         },
         (err) => {
@@ -1143,7 +1122,8 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
     it('I90: Direct self-parent assignment violates chk_topic_tags_no_self_parent (23514)', async () => {
       const temp = await tagService.createTag({
         name: 'Self Parent Test',
-        slug: 'self_parent_test',
+        slug: 'fr10_self_parent_test',
+        createdBy: researcherUser.id,
       });
       await assert.rejects(
         async () => {
@@ -1161,7 +1141,7 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
     });
 
     it('I91: Direct DELETE on parent with children violates RESTRICT FK constraint (23001/23503)', async () => {
-      const energy = await tagRepo.findTagBySlugAndParent('energy', null);
+      const energy = await tagRepo.findTagBySlugAndParent('fr10_energy', null);
       await assert.rejects(
         async () => {
           await pool.query('DELETE FROM topic_tags WHERE id = $1', [energy.id]);
@@ -1174,10 +1154,10 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
     });
 
     it('I92: Concurrent creation attempts with same slug result in one success and one 409', async () => {
-      const slugName = 'concurrent_test_' + Date.now();
+      const slugName = 'fr10_concurrent_test_' + Date.now();
       const results = await Promise.allSettled([
-        tagService.createTag({ name: 'Concurrent 1', slug: slugName }),
-        tagService.createTag({ name: 'Concurrent 2', slug: slugName }),
+        tagService.createTag({ name: 'Concurrent 1', slug: slugName, createdBy: researcherUser.id }),
+        tagService.createTag({ name: 'Concurrent 2', slug: slugName, createdBy: researcherUser.id }),
       ]);
 
       const fulfilled = results.filter((r) => r.status === 'fulfilled');
@@ -1188,7 +1168,7 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
       assert.strictEqual(rejected[0].reason.statusCode, 409);
 
       // Cleanup
-      await pool.query('DELETE FROM topic_tags WHERE slug = $1', [slugName]);
+      await pool.query('DELETE FROM topic_tags WHERE slug = $1 AND created_by = $2', [slugName, researcherUser.id]);
     });
   });
 
@@ -1200,7 +1180,7 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
       const sqlInjectionName = "Energy'; DROP TABLE topic_tags; --";
       const tag = await tagService.createTag({
         name: sqlInjectionName,
-        slug: 'safe_param_test_' + Date.now(),
+        slug: 'fr10_safe_param_test_' + Date.now(),
         createdBy: researcherUser.id,
       });
       assert.ok(tag.id);
@@ -1233,7 +1213,7 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
       const res = await fetch(`${baseUrl}/api/tags`, {
         method: 'POST',
         headers: authHeaders(researcherToken),
-        body: JSON.stringify({ name: 'Energy', slug: 'energy' }), // Duplicate 409
+        body: JSON.stringify({ name: 'Energy', slug: 'fr10_energy' }), // Duplicate 409
       });
       assert.strictEqual(res.status, 409);
       const json = await res.json();
@@ -1248,7 +1228,7 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
   // ============================================================================
   describe('K. Performance and Query Plan Inspection', () => {
     it('K105: EXPLAIN plan for canonical path query uses primary key index', async () => {
-      const energy = await tagRepo.findTagBySlugAndParent('energy', null);
+      const energy = await tagRepo.findTagBySlugAndParent('fr10_energy', null);
       const res = await pool.query(
         `EXPLAIN WITH RECURSIVE ancestors AS (
            SELECT id, parent_id, slug, name, 0 AS level
@@ -1269,7 +1249,7 @@ describe('FR-10: Hierarchical Topic Tags Test Suite (A–Z)', () => {
     });
 
     it('K106: EXPLAIN plan for child lookup uses idx_topic_tags_parent_id index', async () => {
-      const energy = await tagRepo.findTagBySlugAndParent('energy', null);
+      const energy = await tagRepo.findTagBySlugAndParent('fr10_energy', null);
       const testId = energy ? energy.id : '00000000-0000-4000-8000-000000000001';
       // In small test datasets, PostgreSQL planner uses Seq Scan unless seqscan is disabled to evaluate index paths
       await client.query('SET enable_seqscan = off');

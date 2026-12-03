@@ -8,23 +8,32 @@ export const createSuggestion = async ({
   suggestedName,
   suggestedSlug,
   suggestedParentId = null,
+  isNewTag = true,
   visibilityPreference = 'PRIVATE',
   confidence = 0.5,
   reasoning = null,
+  duplicateCheckStatus = 'CLEAN',
+  matchedTagId = null,
+  similarityScore = null,
 }, client = pool) => {
   const result = await client.query(
     `INSERT INTO paper_tag_suggestions (
        paper_id, suggested_name, suggested_slug, suggested_parent_id,
-       visibility_preference, confidence, reasoning
-     ) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+       is_new_tag, visibility_preference, confidence, reasoning,
+       duplicate_check_status, matched_tag_id, similarity_score
+     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
     [
       paperId,
       suggestedName,
       suggestedSlug,
       suggestedParentId,
+      isNewTag,
       visibilityPreference,
       confidence,
       reasoning,
+      duplicateCheckStatus,
+      matchedTagId,
+      similarityScore,
     ]
   );
   return result.rows[0];
@@ -51,6 +60,7 @@ export const listSuggestions = async (paperId, status = null, client = pool) => 
     query += ` AND status = $2`;
     params.push(status);
   }
+  query += ` ORDER BY confidence DESC NULLS LAST, created_at DESC`;
   const result = await client.query(query, params);
   return result.rows;
 };

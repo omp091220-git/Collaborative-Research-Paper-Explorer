@@ -165,7 +165,7 @@ export default function Dashboard() {
         <div className="bg-white p-6 md:p-8 rounded-2xl shadow-sm border border-slate-200">
           <div className="mb-6">
             <h2 className="text-xl font-bold text-slate-800 flex items-center gap-2">
-              <span>≡ƒ¢í∩╕Å</span> Role-Based Functionality (FR-05)
+              <span>≡ƒ¢í∩╕Å</span> Role-Based Functionality
             </h2>
             <p className="text-sm text-slate-500 mt-1">
               Actions are conditionally accessible based on your assigned role (

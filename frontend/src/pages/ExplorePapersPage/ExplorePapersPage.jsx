@@ -359,7 +359,7 @@ export default function ExplorePapersPage() {
             }`}
           >
             <FolderTree className="w-4 h-4 text-cyan-400" />
-            <span>Topic Explorer (FR-10)</span>
+            <span>Topic Explorer</span>
             <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
               {flatTags.length} Topics
             </span>

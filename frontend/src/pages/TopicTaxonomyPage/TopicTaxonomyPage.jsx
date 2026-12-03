@@ -241,7 +241,7 @@ export default function TopicTaxonomyPage() {
     <div className="space-y-7 animate-fadeIn text-theme-main">
       {/* Page Header */}
       <PageHeader
-        title="Hierarchical Topic Taxonomy (FR-10)"
+        title="Hierarchical Topic Taxonomy"
         description="Organize, curate, and explore the research classification taxonomy. Tags form a strict tree of subdomains for multi-level categorization."
         actions={
           <div className="flex items-center gap-2.5 flex-wrap">

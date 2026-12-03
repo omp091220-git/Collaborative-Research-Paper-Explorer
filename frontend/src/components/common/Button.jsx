@@ -9,10 +9,10 @@ const variants = {
     'bg-theme-elevated hover:brightness-110 active:brightness-95 text-theme-main border border-theme-strong shadow-sm active:scale-[0.98] font-semibold focus-visible:ring-violet-500',
 
   outline:
-    'bg-transparent hover:bg-white/5 active:bg-white/10 text-theme-main border border-theme-strong hover:border-white/25 active:scale-[0.98] font-semibold focus-visible:ring-violet-500',
+    'bg-transparent hover:bg-[var(--hover-surface)] active:opacity-90 text-theme-main border border-theme-strong hover:border-violet-500/40 active:scale-[0.98] font-semibold focus-visible:ring-violet-500',
 
   ghost:
-    'bg-transparent hover:bg-white/5 active:bg-white/10 text-theme-secondary hover:text-theme-main active:scale-[0.98] font-semibold focus-visible:ring-violet-500 border border-transparent',
+    'bg-transparent hover:bg-[var(--hover-surface)] active:opacity-90 text-theme-secondary hover:text-theme-main active:scale-[0.98] font-semibold focus-visible:ring-violet-500 border border-transparent',
 
   subtle:
     'bg-violet-500/10 hover:bg-violet-500/20 text-violet-300 hover:text-white border border-violet-500/25 active:scale-[0.98] font-semibold focus-visible:ring-violet-500',
@@ -90,7 +90,9 @@ const Button = forwardRef(function Button(
         <span className="shrink-0">{renderIcon(IconLeft)}</span>
       ) : null}
 
-      <span>{children}</span>
+      {children !== undefined && children !== null && children !== '' && (
+        <span>{children}</span>
+      )}
 
       {!loading && IconRight ? (
         <span className="shrink-0">{renderIcon(IconRight)}</span>

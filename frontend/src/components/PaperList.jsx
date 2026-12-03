@@ -264,7 +264,7 @@ export default function PaperList({ refreshTrigger, selectedPaperId }) {
             className="px-3 py-1.5 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg shadow-sm transition cursor-pointer disabled:opacity-50"
             title="Seed sample papers with section tags and embeddings"
           >
-            {seeding ? 'Seeding...' : '✨ Seed Sample Papers (FR-14 Demo)'}
+            {seeding ? 'Seeding...' : '✨ Seed Sample Papers'}
           </button>
         </div>
       </div>
@@ -302,7 +302,7 @@ export default function PaperList({ refreshTrigger, selectedPaperId }) {
           </p>
           <p className="text-slate-500 text-xs max-w-md mx-auto">
             {papers.length === 0
-              ? 'Populate sample academic papers with sections, hierarchical tags, and embeddings to test FR-14 literature recommendations.'
+              ? 'Populate sample academic papers with sections, hierarchical tags, and embeddings to test literature recommendations.'
               : 'Try searching with a different title, author, DOI, arXiv ID, or publication year.'}
           </p>
           {papers.length === 0 && (
@@ -508,7 +508,7 @@ export default function PaperList({ refreshTrigger, selectedPaperId }) {
                       className="inline-flex items-center gap-1.5 px-3 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg text-xs font-bold shadow-2xs transition cursor-pointer"
                       title="View AI literature recommendations"
                     >
-                      <span>✨</span> Related Papers (FR-14)
+                      <span>✨</span> Related Papers
                     </button>
 
                     {/* Comments / Discussion & Mentions Toggle */}

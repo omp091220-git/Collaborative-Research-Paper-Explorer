@@ -297,9 +297,9 @@ export default function DashboardPage() {
 
       {/* Pending Invitations Banner (Researchers & Admins only) */}
       {!isStudent && invitations.length > 0 && (
-        <div className="p-5 bg-gradient-to-r from-emerald-950/40 via-[#1B1D2B] to-emerald-950/30 rounded-2xl border border-emerald-500/30 shadow-md space-y-3">
+        <div className="p-5 bg-theme-card rounded-2xl border border-emerald-500/35 shadow-sm space-y-3">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 font-bold text-xs sm:text-sm text-emerald-300">
+            <div className="flex items-center gap-2 font-bold text-xs sm:text-sm text-emerald-400">
               <MailCheck className="w-4 h-4 text-emerald-400" />
               <span>Pending Collaboration Invitations ({invitations.length})</span>
             </div>
@@ -372,10 +372,10 @@ export default function DashboardPage() {
       </div>
 
       {/* AI Perspectives Banner */}
-      <div className="p-6 sm:p-8 rounded-3xl bg-gradient-to-r from-violet-950/70 via-[#1B1D2B] to-indigo-950/60 border border-violet-500/30 text-theme-main shadow-xl relative overflow-hidden">
+      <div className="p-6 sm:p-8 rounded-3xl bg-theme-card border border-violet-500/30 text-theme-main shadow-sm relative overflow-hidden">
         <div className="absolute right-0 top-0 bottom-0 w-1/3 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-violet-500/15 via-transparent to-transparent pointer-events-none" />
         <div className="max-w-2xl relative z-10">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-violet-500/15 border border-violet-500/30 text-xs font-bold text-violet-300 mb-3">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-violet-500/15 border border-violet-500/30 text-xs font-bold text-violet-400 mb-3">
             <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
             <span>AI Multi-Perspective Summaries</span>
           </div>

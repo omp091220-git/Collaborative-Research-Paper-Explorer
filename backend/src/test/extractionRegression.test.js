@@ -322,7 +322,9 @@ describe("ImageKit driver asset folder layout", () => {
 
 describe("extractionJobProcessor source regression", () => {
   it("declares tempCloudPdfPath outside the try block so `finally` can read it", () => {
-    const src = fs.readFileSync(path.resolve(__dirname, "../workers/extractionJobProcessor.js"), "utf8");
+    const src = fs
+      .readFileSync(path.resolve(__dirname, "../workers/extractionJobProcessor.js"), "utf8")
+      .replace(/\r\n/g, "\n");
     const declIdx = src.indexOf("let tempCloudPdfPath");
     const tryIdx = src.indexOf("  try {\n    // Register cancel handler");
     assert.ok(declIdx > -1, "tempCloudPdfPath declaration missing");

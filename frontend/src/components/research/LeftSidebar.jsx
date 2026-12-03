@@ -387,7 +387,7 @@ export default function LeftSidebar({
                         if (onOpenTagPickerForPaper) onOpenTagPickerForPaper();
                       }}
                       className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-lg bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-300 border border-indigo-500/30 transition cursor-pointer"
-                      title="Assign Topic Tag to Paper (FR-11)"
+                      title="Assign Topic Tag to Paper"
                     >
                       <Plus className="w-3 h-3" />
                       <span>Tag Paper</span>

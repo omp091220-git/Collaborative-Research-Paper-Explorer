@@ -12,7 +12,10 @@ export default function MobileNavigation() {
   ];
 
   return (
-    <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-theme-main backdrop-blur-md border-t border-theme-subtle px-2 py-1 safe-bottom">
+    <nav
+      aria-label="Mobile navigation"
+      className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-theme-secondary/95 backdrop-blur-md border-t border-theme-subtle px-1 py-1 safe-bottom"
+    >
       <div className="flex items-center justify-around">
         {tabs.map((tab) => {
           const Icon = tab.icon;

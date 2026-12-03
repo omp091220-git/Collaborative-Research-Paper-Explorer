@@ -48,6 +48,11 @@ export const findTagById = async (id, client = pool) => {
        t.created_by,
        t.created_at,
        t.updated_at,
+       t.is_private,
+       t.status,
+       t.reviewed_by,
+       t.reviewed_at,
+       t.rejection_reason,
        p.name AS parent_name,
        p.slug AS parent_slug,
        (
@@ -331,7 +336,16 @@ export const updateTag = async (id, fields, client = pool) => {
   const assignments = [];
   const params = [];
 
-  const allowedFields = ['name', 'slug', 'parent_id', 'description'];
+  const allowedFields = [
+    'name',
+    'slug',
+    'parent_id',
+    'description',
+    'status',
+    'reviewed_by',
+    'reviewed_at',
+    'rejection_reason',
+  ];
 
   for (const field of allowedFields) {
     if (fields[field] !== undefined) {
