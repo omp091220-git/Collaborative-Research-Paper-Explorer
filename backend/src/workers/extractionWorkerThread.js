@@ -19,6 +19,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
+import * as pdfjsWorker from "pdfjs-dist/legacy/build/pdf.worker.mjs";
+
+if (!globalThis.pdfjsWorker) {
+  globalThis.pdfjsWorker = pdfjsWorker;
+}
 
 import { detectRegions } from "../utils/figureTableRegionDetector.js";
 import { cropRegionFromPage, DEFAULT_RENDER_SCALE } from "../utils/regionCropper.js";
