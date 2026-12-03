@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useState, useEffect, useRef } from 'react';
+import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import {
   Menu,
   Search,
+  X,
   BookOpen,
   LogOut,
   User,
@@ -24,7 +25,45 @@ export default function Navbar({ onToggleSidebar, onOpenUpload, sidebarCollapsed
   const { user, logout, isAdmin, hasPermission } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
+  const [globalQuery, setGlobalQuery] = useState(() => searchParams.get('q') || '');
+  const searchInputRef = useRef(null);
+
+  useEffect(() => {
+    if (location.pathname === '/explore') {
+      setGlobalQuery(searchParams.get('q') || '');
+    }
+  }, [location.pathname, searchParams]);
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (
+        e.key === '/' &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName) &&
+        !document.activeElement?.isContentEditable
+      ) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  const handleGlobalSearchSubmit = (e) => {
+    e.preventDefault();
+    const trimmed = globalQuery.trim();
+    if (trimmed) {
+      navigate(`/explore?q=${encodeURIComponent(trimmed)}`);
+    } else {
+      navigate('/explore');
+    }
+  };
 
   const canUpload = hasPermission('papers:upload') || isAdmin;
 
@@ -96,22 +135,41 @@ export default function Navbar({ onToggleSidebar, onOpenUpload, sidebarCollapsed
           </Link>
         </div>
 
-        {/* Middle: Global Quick Jump / Search Trigger (Desktop & Tablet) */}
-        <div className="hidden md:flex flex-1 max-w-md min-w-0">
-          <button
-            type="button"
-            onClick={() => navigate('/explore')}
-            className="w-full h-9 flex items-center justify-between px-3.5 text-sm text-theme-secondary bg-theme-secondary border border-theme-subtle rounded-xl hover:border-violet-500/40 hover:bg-theme-elevated transition-all cursor-pointer group shadow-2xs"
-          >
-            <span className="flex items-center gap-2.5 text-theme-secondary group-hover:text-theme-main font-medium truncate">
-              <Search className="w-4 h-4 text-theme-muted group-hover:text-violet-400 transition-colors shrink-0" />
-              <span className="truncate">Search papers, topics, authors...</span>
-            </span>
-            <kbd className="hidden lg:inline-flex items-center px-1.5 py-0.5 text-[11px] font-mono font-bold text-theme-muted bg-theme-elevated border border-theme-subtle rounded-md shrink-0">
-              /
-            </kbd>
-          </button>
-        </div>
+        {/* Middle: Global Quick Search */}
+        <form onSubmit={handleGlobalSearchSubmit} className="hidden md:flex flex-1 max-w-md mx-4">
+          <div className="relative w-full flex items-center">
+            <Search className="absolute left-3.5 w-4 h-4 text-theme-muted pointer-events-none" />
+            <input
+              ref={searchInputRef}
+              type="search"
+              value={globalQuery}
+              onChange={(e) => setGlobalQuery(e.target.value)}
+              placeholder="Search papers, topics, authors..."
+              aria-label="Search papers, topics, authors"
+              className="w-full pl-10 pr-10 py-2 text-sm text-theme-main placeholder:text-theme-muted bg-theme-secondary border border-white/10 rounded-xl hover:border-violet-500/40 focus:outline-none focus:ring-2 focus:ring-violet-500/30 focus:border-violet-500 transition-all shadow-2xs"
+            />
+            {globalQuery ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setGlobalQuery('');
+                  if (location.pathname === '/explore') {
+                    navigate('/explore');
+                  }
+                  searchInputRef.current?.focus();
+                }}
+                aria-label="Clear search"
+                className="absolute right-2.5 p-1 text-theme-muted hover:text-theme-main rounded-lg hover:bg-white/10 transition cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            ) : (
+              <kbd className="hidden lg:inline-flex items-center gap-0.5 px-2 py-0.5 text-[11px] font-mono font-bold text-theme-muted bg-theme-elevated border border-white/10 rounded-lg shadow-2xs absolute right-2.5 pointer-events-none">
+                /
+              </kbd>
+            )}
+          </div>
+        </form>
 
         {/* Right: Actions, Notifications, Theme Toggle, Profile */}
         <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0 ml-auto">
