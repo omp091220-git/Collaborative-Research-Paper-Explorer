@@ -10,4 +10,8 @@ export default {
     });
     return data.post;
   },
+  async create(body) {
+    const { data } = await api.post('/posts', { ...body, visibility: 'PUBLIC' });
+    return data.post;
+  },
 };
