@@ -340,6 +340,7 @@ export const suggestPaperTags = async (req, res, next) => {
     const result = await suggestTagsForPaper({
       paperId: req.params.paperId,
       paper: access.paper,
+      userId: req.user?.id || null,
       keywords,
       content,
       limit: req.query?.limit ?? limit,

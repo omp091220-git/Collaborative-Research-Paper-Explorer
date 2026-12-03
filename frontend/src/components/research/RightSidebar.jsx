@@ -534,7 +534,7 @@ export default function RightSidebar({
                               onOpenTagPickerForAnnotation(ann);
                             }}
                             className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 text-[10px] font-semibold transition cursor-pointer"
-                            title="Assign topic tag to this annotation (FR-11)"
+                            title="Assign topic tag to this annotation"
                           >
                             <Plus className="w-2.5 h-2.5" />
                             <span>Tag</span>
@@ -687,7 +687,7 @@ export default function RightSidebar({
 
             <div className="flex items-center justify-between text-[11px] text-slate-400 pt-0.5">
               <span>{taggedParagraphs.length} Tagged Paragraph{taggedParagraphs.length === 1 ? '' : 's'}</span>
-              <span className="text-[10px] text-emerald-400 font-mono">FR-11 Granular Tagging</span>
+              <span className="text-[10px] text-emerald-400 font-mono">Granular Tagging</span>
             </div>
           </div>
 

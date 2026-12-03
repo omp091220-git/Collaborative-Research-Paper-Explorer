@@ -90,9 +90,6 @@ export default function GroupList() {
             <h2 className="text-xl font-bold text-slate-800">
               Research Groups
             </h2>
-            <span className="px-2 py-0.5 text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-full">
-              FR-32
-            </span>
           </div>
           <p className="text-slate-500 text-xs mt-1">
             Create and organize collaborative groups for paper discussions and research domains.
@@ -342,10 +339,10 @@ export default function GroupList() {
                   <div className="p-3 bg-indigo-50/60 border border-indigo-100 rounded-xl text-[11px] text-indigo-900 space-y-1">
                     <p className="font-semibold">💡 Collaboration Features Integration:</p>
                     <p className="text-slate-600">
-                      • <strong>FR-33 (Join Existing Groups)</strong>: Available to researchers to self-enroll.
+                      • <strong>Join Existing Groups</strong>: Available to researchers to self-enroll.
                     </p>
                     <p className="text-slate-600">
-                      • <strong>FR-34 (Group Messaging)</strong>: Group chat feeds directly authorize enrolled members.
+                      • <strong>Group Messaging</strong>: Group chat feeds directly authorize enrolled members.
                     </p>
                   </div>
                 </>

@@ -246,9 +246,6 @@ export default function GroupMessaging() {
             <h2 className="text-xl font-bold text-slate-800">
               Research Groups & Messaging
             </h2>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-700 border border-indigo-200">
-              FR-33 & FR-34
-            </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
             Discover peer groups, manage join rules, and collaborate in real-time.
@@ -276,7 +273,7 @@ export default function GroupMessaging() {
           }`}
         >
           <span>🔍</span>
-          <span>Explore & Join Groups (FR-33)</span>
+          <span>Explore & Join Groups</span>
           <span className="px-2 py-0.5 text-[10px] bg-slate-100 text-slate-600 rounded-full">
             {groups.length}
           </span>
@@ -296,7 +293,7 @@ export default function GroupMessaging() {
           }`}
         >
           <span>💬</span>
-          <span>Group Discussions (FR-34)</span>
+          <span>Group Discussions</span>
           <span className="px-2 py-0.5 text-[10px] bg-indigo-50 text-indigo-700 font-bold rounded-full">
             {joinedGroups.length}
           </span>

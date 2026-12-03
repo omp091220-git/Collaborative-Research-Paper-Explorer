@@ -61,7 +61,6 @@ export default function AiTagSuggestionsSection({
     if (!paper?.id) return;
     setLoading(true);
     setError(null);
-    setRejectedIds(new Set());
     try {
       const res = await paperTagsService.suggestTagsForPaper(paper.id);
       setSuggestions(Array.isArray(res?.suggestions) ? res.suggestions : []);

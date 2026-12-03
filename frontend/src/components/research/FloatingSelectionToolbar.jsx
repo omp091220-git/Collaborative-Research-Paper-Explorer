@@ -72,7 +72,7 @@ export default function FloatingSelectionToolbar({
             onAssignTags(selectionData);
           }}
           className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-purple-600/30 hover:bg-purple-600/45 text-purple-200 border border-purple-500/30 transition cursor-pointer whitespace-nowrap"
-          title="Assign Hierarchical Topic Tags (FR-11)"
+          title="Assign Hierarchical Topic Tags"
           aria-label="Assign Tags"
         >
           <Tag className="w-3.5 h-3.5 text-purple-400" />

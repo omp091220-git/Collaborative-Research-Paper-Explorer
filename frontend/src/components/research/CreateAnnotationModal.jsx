@@ -119,7 +119,7 @@ export default function CreateAnnotationModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={annotationToEdit ? 'Edit Annotation (FR-15 Rich Reader)' : 'Create Research Annotation'}
+      title={annotationToEdit ? 'Edit Annotation (Rich Reader)' : 'Create Research Annotation'}
       size="lg"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -279,7 +279,7 @@ export default function CreateAnnotationModal({
           {showCheatsheet && (
             <div className="p-3 rounded-xl bg-slate-900 border border-indigo-900/60 text-slate-300 text-[11px] space-y-2">
               <div className="font-bold text-indigo-300 flex items-center gap-1">
-                <Sparkles className="w-3.5 h-3.5" /> FR-15 Rich Annotation Syntax Guide
+                <Sparkles className="w-3.5 h-3.5" /> Rich Annotation Syntax Guide
               </div>
               <div className="grid grid-cols-2 gap-2 font-mono text-[10px]">
                 <div className="bg-slate-950 p-2 rounded border border-slate-800">
@@ -401,7 +401,7 @@ export default function CreateAnnotationModal({
               ))}
             </select>
             <p className="text-[11px] text-theme-muted mt-1">
-              Links this annotation to an FR-10 hierarchical taxonomy tag.
+              Links this annotation to a hierarchical taxonomy tag.
             </p>
           </div>
         )}
@@ -409,8 +409,7 @@ export default function CreateAnnotationModal({
         {/* Actions */}
         <div className="flex items-center justify-between pt-3 border-t border-slate-200 dark:border-slate-800">
           <div className="text-[11px] text-slate-400 flex items-center gap-1">
-            <span className="font-semibold text-indigo-400">FR-15</span>
-            <span>supports Markdown &amp; LaTeX</span>
+            <span>Supports Markdown &amp; LaTeX</span>
           </div>
 
           <div className="flex items-center gap-2">

@@ -186,7 +186,7 @@ export default function PaperTaggingPage() {
     <div className="space-y-7 animate-fadeIn text-theme-main">
       {/* Page Header */}
       <PageHeader
-        title="Paper & Annotation Tagging Workspace (FR-11)"
+        title="Paper & Annotation Tagging Workspace"
         description="Categorize research papers and specific page annotations with hierarchical topic tags from the verified scientific taxonomy."
         actions={
           <div className="flex items-center gap-2.5 flex-wrap">
