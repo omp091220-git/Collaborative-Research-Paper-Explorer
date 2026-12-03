@@ -7,6 +7,13 @@ import {
   postMessage,
   searchUsers,
 } from '../controllers/directMessage.controller.js';
+import {
+  getConnectionStatus,
+  listChatRequests,
+  sendChatRequest,
+  acceptChatRequest,
+  declineChatRequest,
+} from '../controllers/chatRequest.controller.js';
 
 const router = express.Router();
 
@@ -15,6 +22,13 @@ router.use(authenticateToken);
 
 // Search users to initiate a conversation with
 router.get('/users', searchUsers);
+
+// Chat / connection requests
+router.get('/requests', listChatRequests);
+router.get('/requests/status/:userId', getConnectionStatus);
+router.post('/requests', sendChatRequest);
+router.post('/requests/:requestId/accept', acceptChatRequest);
+router.post('/requests/:requestId/decline', declineChatRequest);
 
 // Retrieve conversations for current user
 router.get('/conversations', getUserConversations);

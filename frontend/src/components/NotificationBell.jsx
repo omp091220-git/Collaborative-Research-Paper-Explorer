@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import collaborationsService from '../services/collaborations.service';
+import directMessageService from '../services/directMessage.service';
 import { useToast } from '../context/ToastContext';
 
 function formatTimestamp(timestamp) {
@@ -195,6 +196,52 @@ export default function NotificationBell({ onNavigateToPaper }) {
     }
   };
 
+  const handleChatRequestAction = async (item, action, e) => {
+    e.stopPropagation();
+    const requestId =
+      item.source_id || item.metadata?.request_id || item.data?.request_id;
+    if (!requestId || actingInviteId) return;
+
+    setActingInviteId(requestId);
+    try {
+      if (action === 'accept') {
+        const res = await directMessageService.acceptRequest(requestId);
+        setHandledInvites((prev) => ({ ...prev, [requestId]: 'accepted' }));
+        addToast({
+          type: 'success',
+          title: 'Chat Request Accepted',
+          message: 'You can now chat directly.',
+        });
+        if (!item.is_read) {
+          await handleMarkAsRead(item.id);
+        }
+        setIsOpen(false);
+        const convId = res?.conversation?.id;
+        navigate(convId ? `/messages?conversationId=${encodeURIComponent(convId)}` : '/messages');
+      } else {
+        await directMessageService.declineRequest(requestId);
+        setHandledInvites((prev) => ({ ...prev, [requestId]: 'declined' }));
+        addToast({
+          type: 'info',
+          title: 'Chat Request Declined',
+          message: 'The chat request was declined.',
+        });
+        if (!item.is_read) {
+          await handleMarkAsRead(item.id);
+        }
+      }
+    } catch (err) {
+      const msg = err.response?.data?.error || `Could not ${action} chat request.`;
+      addToast({
+        type: 'error',
+        title: action === 'accept' ? 'Acceptance Failed' : 'Decline Failed',
+        message: msg,
+      });
+    } finally {
+      setActingInviteId(null);
+    }
+  };
+
   const handleNotificationClick = async (item) => {
     if (!item.is_read) {
       await handleMarkAsRead(item.id);
@@ -202,6 +249,15 @@ export default function NotificationBell({ onNavigateToPaper }) {
     setIsOpen(false);
     if (item.type === 'COLLABORATION_INVITE') {
       navigate('/collaborations');
+      return;
+    }
+    if (item.type === 'CHAT_REQUEST') {
+      navigate('/messages');
+      return;
+    }
+    if (item.type === 'CHAT_REQUEST_ACCEPTED') {
+      const convId = item.metadata?.conversation_id || item.data?.conversation_id;
+      navigate(convId ? `/messages?conversationId=${encodeURIComponent(convId)}` : '/messages');
       return;
     }
     if (onNavigateToPaper && item.paper_id) {
@@ -215,6 +271,8 @@ export default function NotificationBell({ onNavigateToPaper }) {
     switch (type) {
       case 'COLLABORATION_INVITE':
         return '🤝';
+      case 'CHAT_REQUEST':
+      case 'CHAT_REQUEST_ACCEPTED':
       case 'MENTION':
         return '💬';
       case 'PAPER_TAG_CHANGE':
@@ -385,6 +443,54 @@ export default function NotificationBell({ onNavigateToPaper }) {
                           type="button"
                           disabled={busy}
                           onClick={(e) => handleInvitationAction(item, 'decline', e)}
+                          className="px-2.5 py-1 rounded-lg bg-theme-elevated hover:bg-theme-card border border-theme-subtle text-theme-secondary hover:text-theme-main text-[11px] font-semibold transition cursor-pointer disabled:opacity-50"
+                        >
+                          Decline
+                        </button>
+                      </div>
+                    );
+                  })()}
+                  {item.type === 'CHAT_REQUEST' && (() => {
+                    const requestId =
+                      item.source_id || item.metadata?.request_id || item.data?.request_id;
+                    const outcome = requestId ? handledInvites[requestId] : null;
+                    if (outcome) {
+                      return (
+                        <p className="mt-2 text-[11px] font-semibold text-emerald-400">
+                          {outcome === 'accepted' ? '✓ Chat request accepted' : 'Chat request declined'}
+                        </p>
+                      );
+                    }
+                    if (!requestId) {
+                      return (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setIsOpen(false);
+                            navigate('/messages');
+                          }}
+                          className="mt-2 px-2.5 py-1 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-[11px] font-semibold transition cursor-pointer"
+                        >
+                          Review Request
+                        </button>
+                      );
+                    }
+                    const busy = actingInviteId === requestId;
+                    return (
+                      <div className="mt-2 flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={(e) => handleChatRequestAction(item, 'accept', e)}
+                          className="px-2.5 py-1 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-[11px] font-semibold transition cursor-pointer disabled:opacity-50"
+                        >
+                          {busy ? 'Working...' : 'Accept'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={(e) => handleChatRequestAction(item, 'decline', e)}
                           className="px-2.5 py-1 rounded-lg bg-theme-elevated hover:bg-theme-card border border-theme-subtle text-theme-secondary hover:text-theme-main text-[11px] font-semibold transition cursor-pointer disabled:opacity-50"
                         >
                           Decline

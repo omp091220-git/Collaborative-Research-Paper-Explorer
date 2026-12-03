@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
   Building2,
@@ -12,8 +12,16 @@ import {
   Globe,
   FileText,
   Users,
+  MessageCircle,
+  UserPlus,
+  Clock,
+  Check,
+  X,
 } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import researcherService from '../../services/researcher.service';
+import directMessageService from '../../services/directMessage.service';
 
 // Role badge styles
 const ROLE_STYLES = {
@@ -163,12 +171,17 @@ function ProfileSkeleton() {
 
 export default function ResearcherProfilePage() {
   const { id } = useParams();
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const { addToast } = useToast();
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [activeTab, setActiveTab] = useState('all');
   const [discovering, setDiscovering] = useState(false);
   const [discoverMsg, setDiscoverMsg] = useState(null);
+  const [connection, setConnection] = useState({ status: 'NONE', requestId: null, conversationId: null });
+  const [connectionBusy, setConnectionBusy] = useState(false);
 
   useEffect(() => {
     setLoading(true);
@@ -184,6 +197,102 @@ export default function ResearcherProfilePage() {
         setLoading(false);
       });
   }, [id]);
+
+  useEffect(() => {
+    if (!user?.id || !id || user.id === id) return;
+    let active = true;
+    directMessageService
+      .getConnectionStatus(id)
+      .then((data) => {
+        if (active && data) {
+          setConnection({
+            status: data.status || 'NONE',
+            requestId: data.requestId || null,
+            conversationId: data.conversationId || null,
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [id, user?.id]);
+
+  const handleSendChatRequest = async () => {
+    if (connectionBusy) return;
+    setConnectionBusy(true);
+    try {
+      const res = await directMessageService.sendRequest(id);
+      setConnection({
+        status: res.status || 'PENDING_SENT',
+        requestId: res.request?.id || null,
+        conversationId: res.conversationId || null,
+      });
+      addToast({
+        type: 'success',
+        title: res.autoAccepted ? 'Connected!' : 'Chat Request Sent',
+        message: res.autoAccepted
+          ? 'You are now connected and can start chatting.'
+          : 'Your chat request has been sent.',
+      });
+    } catch (err) {
+      addToast({
+        type: 'error',
+        title: 'Request Failed',
+        message: err?.response?.data?.error || 'Could not send chat request.',
+      });
+    } finally {
+      setConnectionBusy(false);
+    }
+  };
+
+  const handleAcceptChatRequest = async () => {
+    if (connectionBusy || !connection.requestId) return;
+    setConnectionBusy(true);
+    try {
+      const res = await directMessageService.acceptRequest(connection.requestId);
+      setConnection({
+        status: 'ACCEPTED',
+        requestId: connection.requestId,
+        conversationId: res.conversation?.id || null,
+      });
+      addToast({
+        type: 'success',
+        title: 'Chat Request Accepted',
+        message: 'You can now chat directly.',
+      });
+    } catch (err) {
+      addToast({
+        type: 'error',
+        title: 'Accept Failed',
+        message: err?.response?.data?.error || 'Could not accept chat request.',
+      });
+    } finally {
+      setConnectionBusy(false);
+    }
+  };
+
+  const handleDeclineChatRequest = async () => {
+    if (connectionBusy || !connection.requestId) return;
+    setConnectionBusy(true);
+    try {
+      await directMessageService.declineRequest(connection.requestId);
+      setConnection({ status: 'DECLINED', requestId: null, conversationId: null });
+      addToast({
+        type: 'info',
+        title: 'Chat Request Declined',
+        message: 'The chat request was declined.',
+      });
+    } catch (err) {
+      addToast({
+        type: 'error',
+        title: 'Decline Failed',
+        message: err?.response?.data?.error || 'Could not decline chat request.',
+      });
+    } finally {
+      setConnectionBusy(false);
+    }
+  };
 
   const handleDiscover = async () => {
     setDiscovering(true);
@@ -281,7 +390,7 @@ export default function ResearcherProfilePage() {
 
       {/* Profile card */}
       <div className="p-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm">
-        <div className="flex items-start gap-4">
+        <div className="flex flex-wrap items-start gap-4">
           <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white font-bold text-2xl flex-shrink-0">
             {initials}
           </div>
@@ -305,6 +414,66 @@ export default function ResearcherProfilePage() {
               </div>
             )}
           </div>
+          {user?.id && user.id !== id && (
+            <div className="flex flex-wrap items-center gap-2">
+              {connection.status === 'ACCEPTED' ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigate(
+                      connection.conversationId
+                        ? `/messages?conversationId=${encodeURIComponent(connection.conversationId)}`
+                        : '/messages'
+                    )
+                  }
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm transition cursor-pointer"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  Open Chat
+                </button>
+              ) : connection.status === 'PENDING_SENT' ? (
+                <span className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                  <Clock className="w-4 h-4 text-amber-500" />
+                  Chat Request Sent
+                </span>
+              ) : connection.status === 'PENDING_RECEIVED' ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={connectionBusy}
+                    onClick={handleAcceptChatRequest}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition cursor-pointer disabled:opacity-60"
+                  >
+                    <Check className="w-4 h-4" />
+                    Accept Chat Request
+                  </button>
+                  <button
+                    type="button"
+                    disabled={connectionBusy}
+                    onClick={handleDeclineChatRequest}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-slate-700 dark:text-slate-200 hover:text-rose-600 border border-slate-200 dark:border-slate-700 transition cursor-pointer disabled:opacity-60"
+                  >
+                    <X className="w-4 h-4" />
+                    Decline
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  disabled={connectionBusy}
+                  onClick={handleSendChatRequest}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm transition cursor-pointer disabled:opacity-60"
+                >
+                  {connectionBusy ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <UserPlus className="w-4 h-4" />
+                  )}
+                  Send Chat Request
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Research interests */}
