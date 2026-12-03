@@ -73,6 +73,7 @@ export default function Sidebar({ isOpen, onClose, collapsed, onCollapsedChange 
       icon: FolderKanban,
       count: collections?.length || 0,
     },
+    { name: 'Collaborations', href: '/collaborations', icon: Users2 },
     { name: 'Discussions', href: '/discussions', icon: MessageSquare },
     { name: 'My Requests', href: '/access-requests', icon: KeyRound },
     { name: 'Settings', href: '/settings', icon: Settings },

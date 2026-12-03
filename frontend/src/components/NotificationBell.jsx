@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
+import collaborationsService from '../services/collaborations.service';
+import { useToast } from '../context/ToastContext';
 
 function formatTimestamp(timestamp) {
   if (!timestamp) return '';
@@ -15,11 +17,14 @@ function formatTimestamp(timestamp) {
 
 export default function NotificationBell({ onNavigateToPaper }) {
   const navigate = useNavigate();
+  const { addToast } = useToast();
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [isOpen, setIsOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [filterUnread, setFilterUnread] = useState(false);
+  const [actingInviteId, setActingInviteId] = useState(null);
+  const [handledInvites, setHandledInvites] = useState({});
   const dropdownRef = useRef(null);
 
   const fetchNotifications = useCallback(async (unreadOnly = filterUnread) => {
@@ -144,11 +149,61 @@ export default function NotificationBell({ onNavigateToPaper }) {
     }
   };
 
+  const handleInvitationAction = async (item, action, e) => {
+    e.stopPropagation();
+    const invitationId =
+      item.source_id || item.metadata?.invitation_id || item.data?.invitation_id;
+    if (!invitationId || actingInviteId) return;
+
+    setActingInviteId(invitationId);
+    try {
+      if (action === 'accept') {
+        await collaborationsService.acceptInvitation(invitationId);
+        setHandledInvites((prev) => ({ ...prev, [invitationId]: 'accepted' }));
+        addToast({
+          type: 'success',
+          title: 'Invitation Accepted',
+          message: 'You now have collaborative access to this paper.',
+        });
+      } else {
+        await collaborationsService.declineInvitation(invitationId);
+        setHandledInvites((prev) => ({ ...prev, [invitationId]: 'declined' }));
+        addToast({
+          type: 'info',
+          title: 'Invitation Declined',
+          message: 'The collaboration invitation was declined.',
+        });
+      }
+
+      if (!item.is_read) {
+        await handleMarkAsRead(item.id);
+      }
+
+      if (action === 'accept' && item.paper_id) {
+        setIsOpen(false);
+        navigate(`/papers/${item.paper_id}`);
+      }
+    } catch (err) {
+      const msg = err.response?.data?.error || `Could not ${action} invitation.`;
+      addToast({
+        type: 'error',
+        title: action === 'accept' ? 'Acceptance Failed' : 'Decline Failed',
+        message: msg,
+      });
+    } finally {
+      setActingInviteId(null);
+    }
+  };
+
   const handleNotificationClick = async (item) => {
     if (!item.is_read) {
       await handleMarkAsRead(item.id);
     }
     setIsOpen(false);
+    if (item.type === 'COLLABORATION_INVITE') {
+      navigate('/collaborations');
+      return;
+    }
     if (onNavigateToPaper && item.paper_id) {
       onNavigateToPaper(item.paper_id);
     } else if (item.paper_id) {
@@ -158,6 +213,8 @@ export default function NotificationBell({ onNavigateToPaper }) {
 
   const getTypeIcon = (type) => {
     switch (type) {
+      case 'COLLABORATION_INVITE':
+        return '🤝';
       case 'MENTION':
         return '💬';
       case 'PAPER_TAG_CHANGE':
@@ -287,6 +344,54 @@ export default function NotificationBell({ onNavigateToPaper }) {
                       📄 {item.paper_title}
                     </span>
                   )}
+                  {item.type === 'COLLABORATION_INVITE' && (() => {
+                    const invitationId =
+                      item.source_id || item.metadata?.invitation_id || item.data?.invitation_id;
+                    const outcome = invitationId ? handledInvites[invitationId] : null;
+                    if (outcome) {
+                      return (
+                        <p className="mt-2 text-[11px] font-semibold text-emerald-400">
+                          {outcome === 'accepted' ? '✓ Invitation accepted' : 'Invitation declined'}
+                        </p>
+                      );
+                    }
+                    if (!invitationId) {
+                      return (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setIsOpen(false);
+                            navigate('/collaborations');
+                          }}
+                          className="mt-2 px-2.5 py-1 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-[11px] font-semibold transition cursor-pointer"
+                        >
+                          Review Invitation
+                        </button>
+                      );
+                    }
+                    const busy = actingInviteId === invitationId;
+                    return (
+                      <div className="mt-2 flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={(e) => handleInvitationAction(item, 'accept', e)}
+                          className="px-2.5 py-1 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-[11px] font-semibold transition cursor-pointer disabled:opacity-50"
+                        >
+                          {busy ? 'Working...' : 'Accept'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={(e) => handleInvitationAction(item, 'decline', e)}
+                          className="px-2.5 py-1 rounded-lg bg-theme-elevated hover:bg-theme-card border border-theme-subtle text-theme-secondary hover:text-theme-main text-[11px] font-semibold transition cursor-pointer disabled:opacity-50"
+                        >
+                          Decline
+                        </button>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {!item.is_read && (
