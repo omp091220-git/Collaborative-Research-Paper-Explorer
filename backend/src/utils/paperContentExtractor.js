@@ -19,24 +19,30 @@ const MAX_TEXT_CHARS = 12000;
 async function loadPaperPdfBuffer(paper, fetchImpl = fetch) {
   if (!paper) return null;
 
-  // 1. Try local uploads/ path first
+  // 1. Try local uploads/ path first (check both backend/uploads and repo-root/uploads)
   if (paper.file_path && typeof paper.file_path === 'string') {
-    try {
-      const uploadsDir = await fs.realpath(path.join(REPO_ROOT, 'uploads'));
-      const cleanRel = paper.file_path.replace(/^[/\\]+/, '');
-      const candidate = path.resolve(REPO_ROOT, cleanRel);
-      const actual = await fs.realpath(candidate);
-      if (actual.startsWith(uploadsDir + path.sep)) {
-        const stat = await fs.stat(actual);
-        if (stat.size <= MAX_PDF_BYTES) {
-          const buf = await fs.readFile(actual);
-          if (buf.subarray(0, 5).toString() === '%PDF-') {
-            return buf;
+    const cleanRel = paper.file_path.replace(/^[/\\]+/, '');
+    const baseDirs = [
+      path.join(REPO_ROOT, 'backend'),
+      REPO_ROOT,
+    ];
+    for (const baseDir of baseDirs) {
+      try {
+        const uploadsDir = await fs.realpath(path.join(baseDir, 'uploads'));
+        const candidate = path.resolve(baseDir, cleanRel);
+        const actual = await fs.realpath(candidate);
+        if (actual.startsWith(uploadsDir + path.sep)) {
+          const stat = await fs.stat(actual);
+          if (stat.size <= MAX_PDF_BYTES) {
+            const buf = await fs.readFile(actual);
+            if (buf.subarray(0, 5).toString() === '%PDF-') {
+              return buf;
+            }
           }
         }
+      } catch {
+        // Try next base directory or fall through to remote storage
       }
-    } catch {
-      // Fall through to remote storage if local file is absent
     }
   }
 

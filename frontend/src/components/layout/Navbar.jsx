@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Menu,
@@ -11,6 +11,7 @@ import {
   Upload,
   Sun,
   Moon,
+  Compass,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -27,6 +28,28 @@ export default function Navbar({ onToggleSidebar, onOpenUpload, sidebarCollapsed
 
   const canUpload = hasPermission('papers:upload') || isAdmin;
 
+  // Global "/" shortcut to jump to Explore / Search when not typing in an input
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const tag = document.activeElement?.tagName?.toLowerCase();
+        const isEditable =
+          tag === 'input' ||
+          tag === 'textarea' ||
+          tag === 'select' ||
+          document.activeElement?.isContentEditable;
+        if (!isEditable) {
+          e.preventDefault();
+          navigate('/explore');
+        }
+      } else if (e.key === 'Escape' && profileDropdownOpen) {
+        setProfileDropdownOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [navigate, profileDropdownOpen]);
+
   const handleLogout = async () => {
     try {
       await logout();
@@ -37,16 +60,18 @@ export default function Navbar({ onToggleSidebar, onOpenUpload, sidebarCollapsed
   };
 
   return (
-    <header className={`sticky top-0 z-30 h-16 glass-nav transition-[padding] duration-300 ease-out ${
-      sidebarCollapsed ? 'md:pl-20' : 'md:pl-64'
-    }`}>
-      <div className="h-full px-4 sm:px-6 flex items-center justify-between gap-4">
-        {/* Left: Mobile hamburger & Mobile Logo */}
-        <div className="flex items-center gap-3">
+    <header
+      className={`sticky top-0 z-30 h-16 glass-nav transition-[padding] duration-300 ease-out ${
+        sidebarCollapsed ? 'md:pl-20' : 'md:pl-64'
+      }`}
+    >
+      <div className="h-full max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 sm:gap-4">
+        {/* Left: Mobile hamburger & Mobile Logo (hidden on md+ so desktop search stays aligned) */}
+        <div className="flex md:hidden items-center gap-2.5 shrink-0 min-w-0">
           <button
             type="button"
             onClick={onToggleSidebar}
-            className="md:hidden p-2 -ml-2 text-theme-secondary hover:text-theme-main rounded-xl hover:bg-white/5 transition-colors cursor-pointer"
+            className="h-9 w-9 flex items-center justify-center text-theme-secondary hover:text-theme-main rounded-xl hover-theme transition-colors cursor-pointer"
             aria-label="Toggle navigation menu"
           >
             <Menu className="w-5 h-5" />
@@ -55,44 +80,55 @@ export default function Navbar({ onToggleSidebar, onOpenUpload, sidebarCollapsed
           <Link
             to="/dashboard"
             aria-label="ScholarSphere dashboard"
-            className="flex md:hidden items-center gap-2.5 font-bold text-lg text-theme-main group"
+            className="flex items-center gap-2 font-bold text-theme-main group min-w-0"
           >
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-violet-600 via-indigo-600 to-cyan-400 flex items-center justify-center text-white shadow-md shadow-violet-600/30 group-hover:scale-105 transition-transform">
-              <BookOpen className="w-5 h-5" />
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-violet-600 via-indigo-600 to-cyan-400 flex items-center justify-center text-white shadow-md shadow-violet-600/30 shrink-0 group-hover:scale-105 transition-transform">
+              <BookOpen className="w-4 h-4" />
             </div>
-            <div className="hidden min-[400px]:flex flex-col">
-              <span className="leading-tight text-theme-main font-extrabold tracking-tight text-base">
+            <div className="hidden min-[380px]:flex flex-col min-w-0">
+              <span className="leading-tight text-theme-main font-extrabold tracking-tight text-sm truncate">
                 Scholar<span className="text-violet-400">Sphere</span>
               </span>
-              <span className="text-[10px] uppercase font-semibold tracking-wider text-theme-muted">
+              <span className="text-[9px] uppercase font-semibold tracking-wider text-theme-muted leading-none mt-0.5">
                 Research Explorer
               </span>
             </div>
           </Link>
         </div>
 
-        {/* Middle: Global Quick Jump / Search Trigger */}
-        <div className="hidden md:flex flex-1 max-w-md mx-4">
+        {/* Middle: Global Quick Jump / Search Trigger (Desktop & Tablet) */}
+        <div className="hidden md:flex flex-1 max-w-md min-w-0">
           <button
             type="button"
             onClick={() => navigate('/explore')}
-            className="w-full flex items-center justify-between px-3.5 py-2 text-sm text-theme-secondary bg-theme-secondary border border-white/10 rounded-xl hover:border-violet-500/40 hover:bg-theme-elevated transition-all cursor-pointer group shadow-2xs"
+            className="w-full h-9 flex items-center justify-between px-3.5 text-sm text-theme-secondary bg-theme-secondary border border-theme-subtle rounded-xl hover:border-violet-500/40 hover:bg-theme-elevated transition-all cursor-pointer group shadow-2xs"
           >
-            <span className="flex items-center gap-2.5 text-theme-secondary group-hover:text-theme-main font-medium">
-              <Search className="w-4 h-4 text-theme-muted group-hover:text-violet-400 transition-colors" />
-              <span>Search papers, topics, authors...</span>
+            <span className="flex items-center gap-2.5 text-theme-secondary group-hover:text-theme-main font-medium truncate">
+              <Search className="w-4 h-4 text-theme-muted group-hover:text-violet-400 transition-colors shrink-0" />
+              <span className="truncate">Search papers, topics, authors...</span>
             </span>
-            <kbd className="hidden lg:inline-flex items-center gap-0.5 px-2 py-0.5 text-[11px] font-mono font-bold text-theme-muted bg-theme-elevated border border-white/10 rounded-lg shadow-2xs">
+            <kbd className="hidden lg:inline-flex items-center px-1.5 py-0.5 text-[11px] font-mono font-bold text-theme-muted bg-theme-elevated border border-theme-subtle rounded-md shrink-0">
               /
             </kbd>
           </button>
         </div>
 
         {/* Right: Actions, Notifications, Theme Toggle, Profile */}
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0 ml-auto">
+          {/* Mobile Search Icon */}
+          <button
+            type="button"
+            onClick={() => navigate('/explore')}
+            className="md:hidden h-9 w-9 flex items-center justify-center text-theme-secondary hover:text-theme-main rounded-xl hover-theme transition-colors cursor-pointer"
+            title="Search papers"
+            aria-label="Search papers"
+          >
+            <Search className="w-4 h-4" />
+          </button>
+
           {/* Quick Explore Link */}
           <Link to="/explore" className="hidden xl:inline-flex">
-            <Button variant="ghost" size="xs" className="text-xs">
+            <Button variant="ghost" size="sm" iconLeft={Compass} className="h-9">
               Explore
             </Button>
           </Link>
@@ -101,32 +137,45 @@ export default function Navbar({ onToggleSidebar, onOpenUpload, sidebarCollapsed
           <button
             type="button"
             onClick={toggleTheme}
-            className="p-2 text-theme-secondary hover:text-theme-main rounded-xl hover:bg-white/5 transition-colors cursor-pointer"
+            className="h-9 w-9 flex items-center justify-center text-theme-secondary hover:text-theme-main rounded-xl hover-theme transition-colors cursor-pointer border border-transparent hover:border-theme-subtle"
             title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
             aria-label="Toggle theme"
           >
             {theme === 'dark' ? (
               <Sun className="w-4 h-4 text-amber-400" />
             ) : (
-              <Moon className="w-4 h-4 text-violet-400" />
+              <Moon className="w-4 h-4 text-violet-500" />
             )}
           </button>
 
+          {/* Upload Paper: compact icon on mobile, full button on sm+ */}
           {canUpload && (
-            <div className="hidden sm:block">
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={onOpenUpload}
-              iconLeft={Upload}
-            >
-              Upload Paper
-            </Button>
-            </div>
+            <>
+              <button
+                type="button"
+                onClick={onOpenUpload}
+                className="sm:hidden h-9 w-9 flex items-center justify-center bg-gradient-to-r from-violet-600 to-indigo-600 text-white rounded-xl shadow-sm shadow-violet-600/25 cursor-pointer"
+                title="Upload Paper"
+                aria-label="Upload Paper"
+              >
+                <Upload className="w-4 h-4" />
+              </button>
+              <div className="hidden sm:block">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={onOpenUpload}
+                  iconLeft={Upload}
+                  className="h-9 whitespace-nowrap"
+                >
+                  Upload Paper
+                </Button>
+              </div>
+            </>
           )}
 
           {/* Notification Bell */}
-          <div className="relative">
+          <div className="relative flex items-center">
             <NotificationBell />
           </div>
 
@@ -134,15 +183,17 @@ export default function Navbar({ onToggleSidebar, onOpenUpload, sidebarCollapsed
           <div className="relative">
             <button
               type="button"
-              onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
-              className="flex items-center gap-2 p-1 rounded-xl hover:bg-white/5 transition-colors cursor-pointer border border-transparent hover:border-white/10"
+              onClick={() => setProfileDropdownOpen((prev) => !prev)}
+              aria-expanded={profileDropdownOpen}
+              aria-haspopup="menu"
+              className="h-9 flex items-center gap-2 px-1.5 rounded-xl hover-theme transition-colors cursor-pointer border border-transparent hover:border-theme-subtle"
               aria-label="User profile menu"
             >
-              <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-violet-600 via-indigo-600 to-cyan-400 flex items-center justify-center text-white text-xs font-bold uppercase ring-2 ring-white/10 shadow-sm">
+              <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-violet-600 via-indigo-600 to-cyan-400 flex items-center justify-center text-white text-xs font-bold uppercase ring-2 ring-violet-500/20 shadow-sm shrink-0">
                 {user?.full_name ? user.full_name.charAt(0) : user?.email?.charAt(0) || 'U'}
               </div>
-              <div className="hidden lg:flex flex-col text-left">
-                <span className="text-xs font-semibold text-theme-main line-clamp-1 max-w-[120px]">
+              <div className="hidden lg:flex flex-col text-left leading-tight">
+                <span className="text-xs font-semibold text-theme-main truncate max-w-[120px]">
                   {user?.full_name || 'My Account'}
                 </span>
                 <span className="text-[10px] text-theme-muted">
@@ -157,7 +208,10 @@ export default function Navbar({ onToggleSidebar, onOpenUpload, sidebarCollapsed
                   className="fixed inset-0 z-40"
                   onClick={() => setProfileDropdownOpen(false)}
                 />
-                <div className="absolute right-0 mt-2 w-64 bg-theme-card rounded-2xl shadow-2xl shadow-black/70 border border-white/10 py-2 z-50 animate-scaleUp text-sm text-theme-main">
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-2 w-64 bg-theme-card rounded-2xl shadow-2xl shadow-black/50 border border-theme-subtle py-2 z-50 animate-scaleUp text-sm text-theme-main"
+                >
                   <div className="px-4 py-3 border-b border-theme-subtle">
                     <p className="font-semibold text-theme-main truncate">
                       {user?.full_name || (user?.role === 'STUDENT' ? 'Student Scholar' : 'Research Scholar')}
@@ -175,23 +229,26 @@ export default function Navbar({ onToggleSidebar, onOpenUpload, sidebarCollapsed
                   <div className="py-1">
                     <Link
                       to="/profile"
+                      role="menuitem"
                       onClick={() => setProfileDropdownOpen(false)}
-                      className="flex items-center gap-2.5 px-4 py-2 text-theme-secondary hover:text-theme-main hover:bg-white/5 transition-colors text-xs font-medium"
+                      className="flex items-center gap-2.5 px-4 py-2 text-theme-secondary hover:text-theme-main hover-theme transition-colors text-xs font-medium"
                     >
                       <User className="w-4 h-4 text-theme-muted" />
                       <span>My Profile</span>
                     </Link>
                     <Link
                       to="/settings"
+                      role="menuitem"
                       onClick={() => setProfileDropdownOpen(false)}
-                      className="flex items-center gap-2.5 px-4 py-2 text-theme-secondary hover:text-theme-main hover:bg-white/5 transition-colors text-xs font-medium"
+                      className="flex items-center gap-2.5 px-4 py-2 text-theme-secondary hover:text-theme-main hover-theme transition-colors text-xs font-medium"
                     >
                       <Settings className="w-4 h-4 text-theme-muted" />
-                      <span>Settings & Preferences</span>
+                      <span>Settings &amp; Preferences</span>
                     </Link>
                     {isAdmin && (
                       <Link
                         to="/admin/monitoring"
+                        role="menuitem"
                         onClick={() => setProfileDropdownOpen(false)}
                         className="flex items-center gap-2.5 px-4 py-2 text-amber-400 hover:bg-amber-500/10 transition-colors text-xs font-semibold"
                       >
@@ -204,6 +261,7 @@ export default function Navbar({ onToggleSidebar, onOpenUpload, sidebarCollapsed
                   <div className="pt-1 border-t border-theme-subtle">
                     <button
                       type="button"
+                      role="menuitem"
                       onClick={() => {
                         setProfileDropdownOpen(false);
                         handleLogout();

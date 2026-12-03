@@ -869,7 +869,7 @@ export default function ResearchWorkspace({
       ref={workspaceContainerRef}
       className={`flex flex-col bg-slate-950 overflow-hidden select-none h-full w-full ${
         isFullscreen
-          ? 'fixed inset-0 z-50 rounded-none border-none h-screen w-screen'
+          ? 'fixed inset-0 z-50 rounded-none border-none h-screen w-full'
           : 'h-full w-full'
       } ${className}`}
     >

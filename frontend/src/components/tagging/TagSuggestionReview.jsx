@@ -227,6 +227,13 @@ export default function TagSuggestionReview({
                   )}
                 </div>
 
+                {/* Reasoning or Duplicate Warning */}
+                {!isDuplicate && s.reasoning && (
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                    {s.reasoning}
+                  </p>
+                )}
+
                 {/* Duplicate / Equivalence Warning */}
                 {isDuplicate && (
                   <div className="flex items-start gap-1.5 text-[11px] text-amber-800 dark:text-amber-300 font-medium bg-amber-100/70 dark:bg-amber-900/30 px-2.5 py-1.5 rounded-lg border border-amber-200 dark:border-amber-800">

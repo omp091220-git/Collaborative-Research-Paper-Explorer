@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { NavLink } from 'react-router-dom';
+import { Link, NavLink } from 'react-router-dom';
 import {
   LayoutDashboard,
   Compass,
@@ -11,6 +11,7 @@ import {
   Settings,
   X,
   FileText,
+  BookOpen,
   Sparkles,
   FolderTree,
   Tag,
@@ -79,8 +80,9 @@ export default function Sidebar({ isOpen, onClose, collapsed, onCollapsedChange 
 
   const researcherNavigation = [
     { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
-    { name: 'My & shared posts', href: '/posts', icon: FileText },
+    { name: 'My & Shared Posts', href: '/posts', icon: FileText },
     { name: 'Explore Papers', href: '/explore', icon: Compass },
+    { name: 'Public Feed', href: '/feed', icon: Globe },
     { name: 'My Papers', href: '/my-papers', icon: FolderArchive },
     { name: 'Access Requests', href: '/access-requests', icon: KeyRound },
     {
@@ -121,24 +123,29 @@ export default function Sidebar({ isOpen, onClose, collapsed, onCollapsedChange 
         } ${isCollapsed ? 'md:w-20' : 'md:w-64'} w-64`}
       >
         {/* Top Header */}
-        <div className="h-16 flex items-center justify-between px-4 sm:px-5 border-b border-theme-subtle">
-          <div className="flex items-center gap-2.5 font-bold text-theme-main">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-violet-600 to-indigo-600 flex items-center justify-center text-white shrink-0 shadow-sm shadow-violet-600/30">
-              <FileText className="w-4 h-4" />
+        <div className="h-16 flex items-center justify-between px-4 border-b border-theme-subtle shrink-0">
+          <Link
+            to="/dashboard"
+            onClick={onClose}
+            className="flex items-center gap-2.5 font-bold text-theme-main min-w-0 group"
+            title="ScholarSphere Dashboard"
+          >
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-violet-600 via-indigo-600 to-cyan-400 flex items-center justify-center text-white shrink-0 shadow-sm shadow-violet-600/30 group-hover:scale-105 transition-transform">
+              <BookOpen className="w-4 h-4" />
             </div>
             {!isCollapsed && (
               <span className="font-extrabold text-sm tracking-tight truncate text-theme-main">
                 Scholar<span className="text-violet-400">Sphere</span>
               </span>
             )}
-          </div>
+          </Link>
 
-          <div className="flex items-center">
+          <div className="flex items-center shrink-0">
             {/* Collapse toggle (desktop only) */}
             <button
               type="button"
               onClick={toggleCollapse}
-              className="hidden md:flex p-1.5 text-theme-muted hover:text-theme-main rounded-lg hover:bg-white/5 transition cursor-pointer"
+              className="hidden md:flex p-1.5 text-theme-muted hover:text-theme-main rounded-lg hover-theme transition cursor-pointer"
               title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
               aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             >
@@ -153,7 +160,7 @@ export default function Sidebar({ isOpen, onClose, collapsed, onCollapsedChange 
             <button
               type="button"
               onClick={onClose}
-              className="md:hidden p-1.5 text-theme-muted hover:text-theme-main rounded-lg hover:bg-white/5 transition cursor-pointer"
+              className="md:hidden p-1.5 text-theme-muted hover:text-theme-main rounded-lg hover-theme transition cursor-pointer"
               aria-label="Close menu"
             >
               <X className="w-5 h-5" />
@@ -183,7 +190,7 @@ export default function Sidebar({ isOpen, onClose, collapsed, onCollapsedChange 
                       `relative flex items-center justify-between px-3 py-2.5 text-sm font-medium rounded-xl transition-all duration-200 group ${
                         isActive
                           ? 'bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-sm shadow-violet-600/30'
-                          : 'text-theme-secondary hover:text-theme-main hover:bg-white/[0.06]'
+                          : 'text-theme-secondary hover:text-theme-main hover-theme'
                       }`
                     }
                   >
@@ -268,35 +275,43 @@ export default function Sidebar({ isOpen, onClose, collapsed, onCollapsedChange 
         </div>
 
         {/* User Footer */}
-        <div className="p-3.5 border-t border-theme-subtle">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-violet-600 via-indigo-600 to-cyan-400 flex items-center justify-center text-white font-bold text-xs shrink-0 shadow-sm">
-              {user?.full_name?.charAt(0) || user?.email?.charAt(0) || 'U'}
-            </div>
-            {!isCollapsed && (
-              <div className="flex-1 min-w-0">
-                <p className="text-xs font-bold text-theme-main truncate">
-                  {user?.full_name || 'Scholar'}
-                </p>
-                <div className="flex items-center gap-1.5 mt-0.5">
-                  {isStudent ? (
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
-                      STUDENT
-                    </span>
-                  ) : (
-                    <Badge variant="primary" size="xs">
-                      {user?.role || 'RESEARCHER'}
-                    </Badge>
-                  )}
-                </div>
+        <div className="p-3 border-t border-theme-subtle shrink-0">
+          <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-3'}`}>
+            <Link
+              to="/profile"
+              onClick={onClose}
+              title="My Profile"
+              className="flex items-center gap-3 flex-1 min-w-0 rounded-xl p-1 hover-theme transition"
+            >
+              <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-violet-600 via-indigo-600 to-cyan-400 flex items-center justify-center text-white font-bold text-xs shrink-0 shadow-sm">
+                {user?.full_name?.charAt(0) || user?.email?.charAt(0) || 'U'}
               </div>
-            )}
+              {!isCollapsed && (
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs font-bold text-theme-main truncate">
+                    {user?.full_name || 'Scholar'}
+                  </p>
+                  <div className="flex items-center gap-1.5 mt-0.5">
+                    {isStudent ? (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/25">
+                        STUDENT
+                      </span>
+                    ) : (
+                      <Badge variant="primary" size="xs">
+                        {user?.role || 'RESEARCHER'}
+                      </Badge>
+                    )}
+                  </div>
+                </div>
+              )}
+            </Link>
             {!isCollapsed && (
               <NavLink
                 to="/settings"
                 onClick={onClose}
-                className="p-1.5 text-theme-muted hover:text-theme-main rounded-lg hover:bg-white/5 transition"
+                className="p-1.5 text-theme-muted hover:text-theme-main rounded-lg hover-theme transition shrink-0"
                 title="Settings"
+                aria-label="Settings"
               >
                 <Settings className="w-4 h-4" />
               </NavLink>

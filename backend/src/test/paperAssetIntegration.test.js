@@ -295,7 +295,7 @@ describe("FR-09 Stage 1: Paper Asset Service Business Rules", () => {
     assert.strictEqual(result.job.id, "job-completed");
     assert.strictEqual(result.job.status, "completed");
   });
-  it("requestExtraction: should create a new pending job when no previous job exists", async () => {
+  it("requestExtraction: should create a new job and return public 'queued' status when no previous job exists", async () => {
     const validUuid = "11111111-1111-4111-8111-111111111111";
     pool.query = async (text) => {
       if (text.includes("ORDER BY created_at DESC")) {
@@ -319,7 +319,7 @@ describe("FR-09 Stage 1: Paper Asset Service Business Rules", () => {
 
     const result = await requestExtraction(validUuid);
     assert.strictEqual(result.alreadyExists, false);
-    assert.strictEqual(result.job.status, "pending");
+    assert.strictEqual(result.job.status, "queued");
     assert.strictEqual(result.job.paper_id, validUuid);
   });
 

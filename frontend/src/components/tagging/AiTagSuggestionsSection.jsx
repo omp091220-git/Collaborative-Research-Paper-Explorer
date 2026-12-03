@@ -213,9 +213,9 @@ export default function AiTagSuggestionsSection({
                     </span>
                   </div>
 
-                  {s.description && (
-                    <p className="text-xs text-theme-muted line-clamp-1">
-                      {s.description}
+                  {(s.reason || s.description) && (
+                    <p className="text-xs text-theme-muted line-clamp-2">
+                      {s.reason || s.description}
                     </p>
                   )}
                 </div>
