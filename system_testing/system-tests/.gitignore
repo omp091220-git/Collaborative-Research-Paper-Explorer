@@ -1,0 +1,9 @@
+node_modules/
+
+# Runtime state (per-run test password, local uploads, frontend build)
+.runtime/
+
+# Generated reports (HTML, JSON, Excel results, traces, screenshots)
+reports/
+playwright-report/
+test-results/
