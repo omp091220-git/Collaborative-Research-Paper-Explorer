@@ -14,7 +14,30 @@ async function getSummary(req,res,next) {
   if(!await repo.paperExists(req.params.paperId)) return res.status(404).json({error:'Paper not found.'});
   const type=validType(req);
   if(!SUMMARY_TYPES.includes(type)) return res.status(400).json({error:'Invalid summary type.'});
-  const job=await repo.findJob(req.params.paperId,type,summaryModel());
+  let job=await repo.findJob(req.params.paperId,type,summaryModel());
+  const isServerless = Boolean(process.env.VERCEL || process.env.VERCEL_ENV);
+  if (
+   isServerless &&
+   job?.status === 'pending' &&
+   process.env.GEMINI_API_KEY?.trim() &&
+   typeof repo.reserveForRequest === 'function'
+  ) {
+   const release = reserveSlot();
+   if (release) {
+    try {
+     const reserved = await repo.reserveForRequest(req.params.paperId, type, summaryModel());
+     if (reserved) {
+      await dispatch(reserved).finally(release);
+      job = await repo.findJob(req.params.paperId, type, summaryModel()) || job;
+     } else {
+      release();
+     }
+    } catch {
+     release();
+    }
+   }
+  }
+  if (typeof res.setHeader === 'function') res.setHeader('Cache-Control', 'no-store');
   return res.json({summary:job});
  } catch(e){next(e);}
 }
@@ -35,6 +58,13 @@ async function requestSummary(req,res,next) {
   const reserved=await repo.reserveForRequest(req.params.paperId,type,summaryModel());
   if(reserved) {
    const {lease_token:_lease,lease_until:_until,...publicJob}=reserved;
+   const isServerless = Boolean(process.env.VERCEL || process.env.VERCEL_ENV);
+   if (isServerless) {
+    await dispatch(reserved).finally(release);
+    const finished = await repo.findJob(req.params.paperId,type,summaryModel());
+    const result = finished || publicJob;
+    return res.status(result.status==='completed'?200:202).json({summary:result});
+   }
    res.status(202).json({summary:publicJob});
    void dispatch(reserved).finally(release);
    return;

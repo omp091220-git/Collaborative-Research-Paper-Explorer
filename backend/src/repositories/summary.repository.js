@@ -37,7 +37,7 @@ const claim = async (model = null) => (await pool.query(`WITH candidate AS (
 const expireExhausted = async () => pool.query(`UPDATE structured_summary_jobs
  SET status='failed',error_code='WORKER_INTERRUPTED',updated_at=now()
  WHERE status='processing' AND lease_until < now() AND attempts >= 3`);
-const paperFile = async (id) => (await pool.query('SELECT file_path, arxiv_id FROM papers WHERE id=$1',[id])).rows[0];
+const paperFile = async (id) => (await pool.query('SELECT file_path, arxiv_id, imagekit_file_id, imagekit_url, storage_provider FROM papers WHERE id=$1',[id])).rows[0];
 const paperExists = async (id) => (await pool.query('SELECT id FROM papers WHERE id=$1',[id])).rows.length > 0;
 
 async function withContentLock(key, callback) {

@@ -28,9 +28,18 @@ import researchExportRoutes from './routes/researchExport.routes.js';
 
 const app = express();
 
+if (process.env.VERCEL || process.env.VERCEL_ENV || process.env.NODE_ENV === "production") {
+  app.set("trust proxy", 1);
+}
+
+const allowedOrigins = (process.env.FRONTEND_URL || "http://localhost:5173")
+  .split(",")
+  .map((origin) => origin.trim().replace(/\/+$/, ""))
+  .filter(Boolean);
+
 app.use(
   cors({
-    origin: process.env.FRONTEND_URL || "http://localhost:5173",
+    origin: allowedOrigins.length === 1 ? allowedOrigins[0] : allowedOrigins,
     credentials: true,
   })
 );
@@ -39,7 +48,7 @@ app.use(express.json({ limit: "1mb" }));
 app.use(cookieParser());
 
 // Health-check endpoint
-app.get("/health", (req, res) => {
+app.get(["/health", "/api/health"], (req, res) => {
   res.status(200).json({
     status: "ok",
     message: "Research Paper Explorer API is running!",

@@ -15,8 +15,8 @@ import {
 } from "../middleware/rateLimiter.js";
 import {
   sendEmailVerificationEmail,
-  setTransporterForTesting,
-  resetTransporterForTesting,
+  setGmailClientForTesting,
+  resetGmailClientForTesting,
 } from "../utils/emailService.js";
 import {
   isAllowedInstitutionalEmail,
@@ -71,7 +71,7 @@ describe("FR-01: User Registration & Email Verification Suite", () => {
   });
 
   afterEach(() => {
-    resetTransporterForTesting();
+    resetGmailClientForTesting();
     resendVerificationRateLimiter.reset();
     loginRateLimiter.reset();
     _resetFindUserByEmailForTesting();
@@ -408,30 +408,38 @@ describe("FR-01: User Registration & Email Verification Suite", () => {
         expires_at: t.expiresAt,
       }));
 
-      // Mock transporter that throws delivery error
-      setTransporterForTesting({
+      const prevMode = process.env.EMAIL_SERVICE_MODE;
+      process.env.EMAIL_SERVICE_MODE = "gmail";
+
+      // Mock Gmail client that throws delivery error
+      setGmailClientForTesting({
         sendMail: async () => {
-          throw new Error("SMTP connection refused");
+          throw new Error("Gmail API delivery error");
         },
       });
 
       const uniqueEmail = `failure_test_${Date.now()}@example.com`;
 
-      const res = await fetch(`${baseUrl}/api/auth/register`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          full_name: "Safe Delivery User",
-          email: uniqueEmail,
-          password: "SecurePassword123!",
-          role: "STUDENT",
-          affiliation: "City College",
-          research_interests: ["Databases"],
-        }),
-      });
+      try {
+        const res = await fetch(`${baseUrl}/api/auth/register`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            full_name: "Safe Delivery User",
+            email: uniqueEmail,
+            password: "SecurePassword123!",
+            role: "STUDENT",
+            affiliation: "City College",
+            research_interests: ["Databases"],
+          }),
+        });
 
-      // Should succeed or safely handle
-      assert.ok([201, 409].includes(res.status));
+        // Should succeed or safely handle
+        assert.ok([201, 409].includes(res.status));
+      } finally {
+        if (prevMode === undefined) delete process.env.EMAIL_SERVICE_MODE;
+        else process.env.EMAIL_SERVICE_MODE = prevMode;
+      }
     });
   });
 
@@ -508,7 +516,7 @@ describe("FR-01: User Registration & Email Verification Suite", () => {
     });
   });
 
-  describe("Nodemailer Email Verification Service", () => {
+  describe("Gmail API Email Verification Service", () => {
     it("sendEmailVerificationEmail should format console email correctly in dev mode", async () => {
       process.env.EMAIL_SERVICE_MODE = "console";
       process.env.FRONTEND_URL = "http://localhost:5173";
@@ -527,16 +535,18 @@ describe("FR-01: User Registration & Email Verification Suite", () => {
       );
     });
 
-    it("sendEmailVerificationEmail should dispatch email through mocked transporter with escaped HTML", async () => {
-      process.env.EMAIL_SERVICE_MODE = "smtp";
-      process.env.SMTP_USER = "test@gmail.com";
-      process.env.SMTP_PASS = "mockpassword";
+    it("sendEmailVerificationEmail should dispatch email through mocked Gmail API client with escaped HTML", async () => {
+      process.env.EMAIL_SERVICE_MODE = "gmail";
+      process.env.GMAIL_CLIENT_ID = "test-client-id";
+      process.env.GMAIL_CLIENT_SECRET = "test-client-secret";
+      process.env.GMAIL_REFRESH_TOKEN = "test-refresh-token";
+      process.env.GMAIL_SENDER_EMAIL = "test@gmail.com";
 
       let capturedOptions = null;
-      setTransporterForTesting({
+      setGmailClientForTesting({
         sendMail: async (opts) => {
           capturedOptions = opts;
-          return { messageId: "<verify-123@gmail.com>" };
+          return { messageId: "gmail-verify-123" };
         },
       });
 
@@ -547,8 +557,8 @@ describe("FR-01: User Registration & Email Verification Suite", () => {
       });
 
       assert.equal(result.success, true);
-      assert.equal(result.mode, "smtp");
-      assert.equal(result.messageId, "<verify-123@gmail.com>");
+      assert.equal(result.mode, "gmail");
+      assert.equal(result.messageId, "gmail-verify-123");
       assert.ok(capturedOptions);
       assert.equal(capturedOptions.to, "newuser@dau.ac.in");
       assert.match(capturedOptions.subject, /Verify Your Email/);
@@ -558,14 +568,15 @@ describe("FR-01: User Registration & Email Verification Suite", () => {
       assert.match(capturedOptions.html, /&lt;script&gt;/);
     });
 
-    it("sendEmailVerificationEmail should safely handle SMTP delivery failure", async () => {
-      process.env.EMAIL_SERVICE_MODE = "smtp";
-      process.env.SMTP_USER = "test@gmail.com";
-      process.env.SMTP_PASS = "mockpassword";
+    it("sendEmailVerificationEmail should safely handle Gmail API delivery failure", async () => {
+      process.env.EMAIL_SERVICE_MODE = "gmail";
+      process.env.GMAIL_CLIENT_ID = "test-client-id";
+      process.env.GMAIL_CLIENT_SECRET = "test-client-secret";
+      process.env.GMAIL_REFRESH_TOKEN = "test-refresh-token";
 
-      setTransporterForTesting({
+      setGmailClientForTesting({
         sendMail: async () => {
-          throw new Error("Connection timed out to SMTP host");
+          throw new Error("Gmail API 503 Service Unavailable");
         },
       });
 
@@ -576,7 +587,7 @@ describe("FR-01: User Registration & Email Verification Suite", () => {
       });
 
       assert.equal(result.success, false);
-      assert.equal(result.mode, "smtp");
+      assert.equal(result.mode, "gmail");
       assert.match(result.error, /could not be delivered/);
     });
   });

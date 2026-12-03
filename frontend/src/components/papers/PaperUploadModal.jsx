@@ -121,8 +121,13 @@ export default function PaperUploadModal({ isOpen, onClose, onPaperUploaded, onS
     setUploadProgress(0);
 
     try {
-      const res = await papersService.uploadPaper(formData, (progressEvent) => {
-        const percent = Math.round((progressEvent.loaded * 100) / progressEvent.total);
+      const res = await papersService.uploadPaper(formData, (progressOrEvent) => {
+        const percent =
+          typeof progressOrEvent === 'number'
+            ? progressOrEvent
+            : progressOrEvent?.total
+              ? Math.round((progressOrEvent.loaded * 100) / progressOrEvent.total)
+              : 0;
         setUploadProgress(percent);
       });
 
@@ -145,7 +150,7 @@ export default function PaperUploadModal({ isOpen, onClose, onPaperUploaded, onS
 
     setImportLoading(true);
     try {
-      const res = await papersService.importFromArxiv(arxivId.trim());
+      const res = await papersService.importArxiv(arxivId.trim());
       success('Paper Imported', `"${res.paper?.title || 'Preprint'}" was fetched from arXiv.`);
       if (handleUploadCallback) handleUploadCallback(res.paper || res);
       handleClose();

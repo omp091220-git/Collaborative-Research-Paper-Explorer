@@ -3,7 +3,13 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
+import * as pdfjsWorker from 'pdfjs-dist/legacy/build/pdf.worker.mjs';
+
+if (!globalThis.pdfjsWorker) {
+  globalThis.pdfjsWorker = pdfjsWorker;
+}
 import * as repository from '../repositories/summary.repository.js';
+import { storageService } from './storage.service.js';
 import { recordUsage } from './genaiUsage.service.js';
 import { isPgConnectionError } from '../utils/pgClientErrors.js';
 import { parseSummaryRetryAfter } from '../utils/summaryRetry.js';
@@ -39,6 +45,45 @@ export async function readPaperPdf(paper) {
  // arXiv originals are fetched independently: the viewer may have cached a synthetic report.
  if (paper.arxiv_id) return downloadOriginalArxiv(paper.arxiv_id);
  const relativePath=typeof paper==='string'?paper:paper.file_path;
+ const imagekitUrl=typeof paper==='object'?paper.imagekit_url:null;
+ const imagekitFileId=typeof paper==='object'?paper.imagekit_file_id:null;
+
+ // Prefer ImageKit / configured cloud storage when available
+ if (imagekitUrl || storageService.getProvider() !== 'local') {
+  try {
+   let streamRes = null;
+   if (imagekitUrl && storageService.getProvider() === 'local') {
+    const resp = await fetch(imagekitUrl, { signal: AbortSignal.timeout(30000) });
+    if (resp.ok) {
+     const buf = Buffer.from(await resp.arrayBuffer());
+     if (buf.byteLength > 32 * 1024 * 1024) throw fault('PDF_TOO_LARGE');
+     if (buf.subarray(0, 5).toString() !== '%PDF-') throw fault('INVALID_SOURCE_PDF');
+     if (buf.includes(Buffer.from('=== RESEARCH PAPER SUMMARY & CITATION REPORT ==='))) throw fault('ORIGINAL_PDF_REQUIRED');
+     return buf;
+    }
+   } else {
+    streamRes = await storageService.getFileStream(relativePath, { url: imagekitUrl, fileId: imagekitFileId });
+   }
+   if (streamRes?.stream) {
+    const chunks = [];
+    let totalBytes = 0;
+    for await (const chunk of streamRes.stream) {
+     const chunkBuf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+     totalBytes += chunkBuf.length;
+     if (totalBytes > 32 * 1024 * 1024) throw fault('PDF_TOO_LARGE');
+     chunks.push(chunkBuf);
+    }
+    const buf = Buffer.concat(chunks);
+    if (buf.subarray(0, 5).toString() !== '%PDF-') throw fault('INVALID_SOURCE_PDF');
+    if (buf.includes(Buffer.from('=== RESEARCH PAPER SUMMARY & CITATION REPORT ==='))) throw fault('ORIGINAL_PDF_REQUIRED');
+    return buf;
+   }
+  } catch (err) {
+   if (err.code) throw err;
+   // Fall through to local disk fallback if available
+  }
+ }
+
  if (!relativePath) throw fault('PDF_UNAVAILABLE');
  const uploads=await fs.realpath(path.join(root,'uploads'));
  const actual=await fs.realpath(path.resolve(root,relativePath)).catch(()=>{throw fault('PDF_UNAVAILABLE');});

@@ -24,7 +24,9 @@ export default function AssetItem({ paperId, asset }) {
           className="w-full h-48 object-contain bg-theme-elevated"
           loading="lazy"
           onError={(e) => {
-            e.currentTarget.src = '/placeholder.png';
+            // Guard: if the placeholder itself fails, stop (otherwise onError loops forever).
+            e.currentTarget.onerror = null;
+            e.currentTarget.style.visibility = 'hidden';
           }}
         />
       </a>

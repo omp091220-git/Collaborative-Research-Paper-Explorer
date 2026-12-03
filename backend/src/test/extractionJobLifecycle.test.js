@@ -70,7 +70,7 @@ describe("extractionJobProcessor — Lifecycle & Retry Policies", () => {
       q.sql.includes("SET status = 'failed'")
     );
     assert.ok(failQuery, "Job must transition to 'failed' for permanent errors like PDF_NOT_FOUND");
-    assert.ok(failQuery.params[2].includes("Source PDF file not found"));
+    assert.ok(failQuery.params[2].includes("could not be found in storage"));
 
     const retryQuery = executedQueries.find((q) =>
       q.sql.includes("SET status = 'pending'")

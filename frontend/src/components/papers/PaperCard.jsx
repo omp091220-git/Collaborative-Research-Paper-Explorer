@@ -101,7 +101,7 @@ export default function PaperCard({ paper, onOpenSummary }) {
             <User className="w-3.5 h-3.5 text-violet-400 shrink-0" />
             <span className="font-semibold text-theme-main">Owner:</span>
             <span className="text-theme-secondary font-medium">
-              {paper.owner_name || 'Dr. Shyam Ramani'}
+              {paper.owner_name || 'Researcher'}
             </span>
             {paper.owner_affiliation && (
               <span className="text-[11px] text-theme-muted hidden sm:inline">

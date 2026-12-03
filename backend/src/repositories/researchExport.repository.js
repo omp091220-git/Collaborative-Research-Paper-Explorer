@@ -12,7 +12,7 @@ export function createResearchExportRepository(db = pool) {
         await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
         await client.query("SET LOCAL statement_timeout = '15s'");
         const paper = (await client.query(`SELECT id, title, authors, abstract, doi,
-          publication_year, arxiv_id, file_path FROM papers WHERE id = $1`, [paperId])).rows[0];
+          publication_year, arxiv_id, file_path, imagekit_file_id, imagekit_url, storage_provider FROM papers WHERE id = $1`, [paperId])).rows[0];
         if (!paper) { await client.query('COMMIT'); return null; }
         const annotations = (await client.query(`SELECT id, page_number, content, position_x,
           position_y, region_width, region_height, created_at FROM annotations

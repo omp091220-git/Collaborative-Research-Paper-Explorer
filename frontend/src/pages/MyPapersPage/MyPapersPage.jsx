@@ -22,6 +22,7 @@ import CollaboratorsModal from '../../components/CollaboratorsModal';
 import PaperVisibilityToggle from '../../components/papers/PaperVisibilityToggle';
 import Pagination from '../../components/common/Pagination';
 import EmptyState from '../../components/common/EmptyState';
+import ConfirmationDialog from '../../components/common/ConfirmationDialog';
 import { formatDate, formatAuthors } from '../../utils/formatters';
 
 export default function MyPapersPage() {
@@ -452,37 +453,17 @@ export default function MyPapersPage() {
       )}
 
       {/* Delete Confirmation Modal */}
-      {paperToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-theme-card rounded-2xl shadow-2xl border border-theme-subtle w-full max-w-md p-6">
-            <h3 className="text-base font-bold text-theme-main">
-              Delete Research Paper?
-            </h3>
-            <p className="text-xs text-theme-muted mt-2 leading-relaxed">
-              Are you sure you want to delete <strong className="text-theme-main">"{paperToDelete.title}"</strong>?
-              This will remove the paper, its PDF file, collaborator permissions, annotations, and access requests.
-            </p>
-            <div className="mt-6 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setPaperToDelete(null)}
-                disabled={deleting}
-                className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-theme-elevated hover:bg-theme-subtle text-theme-secondary transition cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleDeletePaper}
-                disabled={deleting}
-                className="px-4 py-1.5 text-xs font-bold rounded-lg bg-rose-600 hover:bg-rose-500 text-white transition shadow-sm cursor-pointer disabled:opacity-50"
-              >
-                {deleting ? 'Deleting...' : 'Confirm Delete'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmationDialog
+        isOpen={Boolean(paperToDelete)}
+        onClose={() => !deleting && setPaperToDelete(null)}
+        onConfirm={handleDeletePaper}
+        title="Delete Research Paper?"
+        message={`Are you sure you want to delete "${paperToDelete?.title || ''}"? This will permanently remove the paper, its PDF file, collaborator permissions, annotations, and access requests.`}
+        confirmLabel="Confirm Delete"
+        cancelLabel="Cancel"
+        variant="danger"
+        loading={deleting}
+      />
     </div>
   );
 }

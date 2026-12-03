@@ -103,6 +103,10 @@ export async function findActiveJobByPaperId(paperId, client) {
  * 1. status = 'pending' and attempts < max_attempts
  * 2. status = 'processing' and lease_expires_at < NOW() and attempts < max_attempts (expired lease)
  *
+ * Pending jobs that already failed once (attempts > 0) are only eligible again after
+ * an exponential backoff (4s, 8s, ... capped at 60s, plus up to 25% jitter) measured
+ * from the last update, i.e. from the moment the failed attempt released the job.
+ *
  * Generates a new unique lease_token and sets lease_expires_at.
  *
  * @param {object} client - Dedicated PostgreSQL transaction client
@@ -119,7 +123,15 @@ export async function claimNextJob(client, { workerId, leaseDurationSeconds = 45
     WITH candidate AS (
       SELECT id AS candidate_id
       FROM paper_extraction_jobs
-      WHERE (status = 'pending' AND attempts < max_attempts)
+      WHERE (
+        status = 'pending'
+        AND attempts < max_attempts
+        AND (
+          attempts = 0
+          OR updated_at <= CURRENT_TIMESTAMP
+             - (LEAST(POWER(2, attempts) * 2, 60) * (1 + random() * 0.25)) * INTERVAL '1 second'
+        )
+      )
          OR (status = 'processing' AND lease_expires_at < NOW() AND attempts < max_attempts)
       ORDER BY created_at ASC
       LIMIT 1
@@ -138,12 +150,63 @@ export async function claimNextJob(client, { workerId, leaseDurationSeconds = 45
       WHERE paper_extraction_jobs.id = candidate.candidate_id
       RETURNING ${JOB_SELECT_COLS}
     )
-    SELECT u.*, p.file_path AS paper_file_path
+    SELECT u.*, p.file_path AS paper_file_path, p.imagekit_file_id AS paper_imagekit_file_id, p.imagekit_url AS paper_imagekit_url
     FROM updated u
     JOIN papers p ON p.id = u.paper_id
   `;
 
   const result = await db.query(query, [newLeaseToken, workerId, leaseDurationSeconds]);
+  return result.rows[0] ?? null;
+}
+
+/**
+ * Claims the next eligible extraction job for a specific paper atomically.
+ * Used in serverless runtimes where no background supervisor loop is running.
+ */
+export async function claimJobForPaper(client, { paperId, workerId, leaseDurationSeconds = 45 }) {
+  const db = client || pool;
+  const newLeaseToken = crypto.randomUUID();
+
+  const query = `
+    WITH candidate AS (
+      SELECT id AS candidate_id
+      FROM paper_extraction_jobs
+      WHERE paper_id = $4
+        AND (
+          (
+            status = 'pending'
+            AND attempts < max_attempts
+            AND (
+              attempts = 0
+              OR updated_at <= CURRENT_TIMESTAMP
+                 - (LEAST(POWER(2, attempts) * 2, 60) * (1 + random() * 0.25)) * INTERVAL '1 second'
+            )
+          )
+          OR (status = 'processing' AND lease_expires_at < NOW() AND attempts < max_attempts)
+        )
+      ORDER BY created_at DESC
+      LIMIT 1
+      FOR UPDATE SKIP LOCKED
+    ),
+    updated AS (
+      UPDATE paper_extraction_jobs
+      SET status = 'processing',
+          attempts = attempts + 1,
+          lease_token = $1,
+          locked_by = $2,
+          lease_expires_at = CURRENT_TIMESTAMP + ($3 || ' seconds')::interval,
+          started_at = COALESCE(started_at, CURRENT_TIMESTAMP),
+          updated_at = CURRENT_TIMESTAMP
+      FROM candidate
+      WHERE paper_extraction_jobs.id = candidate.candidate_id
+      RETURNING ${JOB_SELECT_COLS}
+    )
+    SELECT u.*, p.file_path AS paper_file_path, p.imagekit_file_id AS paper_imagekit_file_id, p.imagekit_url AS paper_imagekit_url
+    FROM updated u
+    JOIN papers p ON p.id = u.paper_id
+  `;
+
+  const result = await db.query(query, [newLeaseToken, workerId, leaseDurationSeconds, paperId]);
   return result.rows[0] ?? null;
 }
 

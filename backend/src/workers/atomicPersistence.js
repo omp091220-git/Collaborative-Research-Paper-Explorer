@@ -12,11 +12,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { insertAssetsBatch } from "../repositories/paperAsset.repository.js";
 import { cleanStagingDirectory } from "../utils/assetStagingManager.js";
+import { UPLOADS_DIR } from "../config/storage.js";
+import { storageService } from "../services/storage.service.js";
+import { withRetry } from "../utils/retry.js";
 
 /**
  * Default canonical base directory for permanent assets.
  */
-export const DEFAULT_CANONICAL_BASE_DIR = path.resolve(process.cwd(), "uploads/assets");
+export const DEFAULT_CANONICAL_BASE_DIR = path.resolve(UPLOADS_DIR, "assets");
 
 /**
  * Promotes a staged asset file to its permanent canonical storage path.
@@ -99,7 +102,9 @@ export async function commitExtractionJobTransaction({
   }
 
   const promotedFiles = [];
+  const uploadedCloudObjects = [];
   const preparedAssets = [];
+  const skippedAssets = [];
 
   try {
     // 1. Begin PostgreSQL Transaction first to establish row-level lock
@@ -127,6 +132,7 @@ export async function commitExtractionJobTransaction({
     // 3. Promote staged assets to attempt-isolated canonical storage
     // Layout: uploads/assets/<paperId>/<jobId>/<attemptId>/<filename>
     const safeAttemptId = attemptId || "att-1";
+    const usesCloud = storageService.getProvider() !== "local";
     for (const asset of assets) {
       const canonicalRelPath = `uploads/assets/${paperId}/${jobId}/${safeAttemptId}/${asset.filename}`;
       const canonicalAbsPath = path.resolve(canonicalBaseDir, paperId, jobId, safeAttemptId, asset.filename);
@@ -134,12 +140,54 @@ export async function commitExtractionJobTransaction({
       if (asset.stagedFilePath) {
         await promoteStagedAsset(asset.stagedFilePath, canonicalAbsPath);
         promotedFiles.push(canonicalAbsPath);
+
+        // Persist extracted asset to cloud storage (ImageKit/S3) when configured
+        // so serverless deployments can serve assets across stateless instances.
+        // NOTE: StorageService.uploadFile(options, key) takes an options object as
+        // its first argument. Passing the path as a bare string made every cloud
+        // upload throw, failing every extraction job on every attempt.
+        if (usesCloud) {
+          try {
+            const uploaded = await withRetry(
+              () =>
+                storageService.uploadFile(
+                  {
+                    localFilePath: canonicalAbsPath,
+                    contentType: asset.mimeType || "image/png",
+                  },
+                  canonicalRelPath
+                ),
+              { attempts: 3, baseDelayMs: 400, maxDelayMs: 4000 }
+            );
+            uploadedCloudObjects.push({
+              key: canonicalRelPath,
+              fileId: uploaded?.fileId || null,
+            });
+          } catch (uploadErr) {
+            // One asset failing to upload must not discard the whole paper's
+            // extraction. Skip it, remember why, and report a partial result.
+            skippedAssets.push({ filename: asset.filename, error: uploadErr.message });
+            console.warn(
+              `[AtomicPersistence] job=${jobId} paper=${paperId} asset=${asset.filename} upload failed after retries: ${uploadErr.message}`
+            );
+            continue;
+          }
+        }
       }
 
       preparedAssets.push({
         ...asset,
         filePath: canonicalRelPath,
       });
+    }
+
+    if (assets.length > 0 && preparedAssets.length === 0) {
+      const err = new Error(
+        `All ${assets.length} extracted images failed to upload to storage: ${skippedAssets[0]?.error || "unknown error"}`
+      );
+      err.code = "ASSET_UPLOAD_FAILED";
+      err.retryable = true;
+      throw err;
     }
 
     // 4. Batch Insert Assets
@@ -158,6 +206,7 @@ export async function commitExtractionJobTransaction({
        SET status = 'completed',
            assets_count = $3,
            completed_at = CURRENT_TIMESTAMP,
+           error_message = $4,
            lease_expires_at = NULL,
            lease_token = NULL,
            locked_by = NULL,
@@ -166,7 +215,15 @@ export async function commitExtractionJobTransaction({
          AND lease_token = $2
          AND status = 'processing'
        RETURNING id`,
-      [jobId, leaseToken, insertedAssets.length]
+      [
+        jobId,
+        leaseToken,
+        insertedAssets.length,
+        // A non-null error_message on a completed job marks a partial result.
+        skippedAssets.length > 0
+          ? `Partial: ${skippedAssets.length} of ${assets.length} extracted images could not be saved.`
+          : null,
+      ]
     );
 
     if (completeRes.rowCount === 0) {
@@ -190,6 +247,7 @@ export async function commitExtractionJobTransaction({
       paperId,
       assetsCount: insertedAssets.length,
       assets: insertedAssets,
+      skippedAssets,
     };
   } catch (err) {
     // Database Rollback
@@ -197,6 +255,19 @@ export async function commitExtractionJobTransaction({
 
     // Compensating Filesystem Rollback
     await rollbackPromotedFiles(promotedFiles);
+
+    // Compensating cloud rollback: do not leave orphaned objects behind.
+    if (uploadedCloudObjects.length > 0) {
+      const cleanupTargets =
+        storageService.getProvider() === "imagekit"
+          ? uploadedCloudObjects
+          : uploadedCloudObjects.map((o) => o.key);
+      await storageService.deleteFiles(cleanupTargets).catch((cleanupErr) => {
+        console.warn(
+          `[AtomicPersistence] job=${jobId} failed to clean up ${uploadedCloudObjects.length} cloud object(s): ${cleanupErr.message}`
+        );
+      });
+    }
 
     throw err;
   }

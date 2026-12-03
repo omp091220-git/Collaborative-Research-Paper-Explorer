@@ -27,6 +27,41 @@ export function __setRepositories({ extractionJobRepo: ejRepo, paperAssetRepo: p
 
 import { isValidUUID } from "../middleware/paperAccess.js";
 import { UPLOADS_DIR } from "../config/storage.js";
+import { processExtractionJob } from "../workers/extractionJobProcessor.js";
+import { storageService } from "./storage.service.js";
+import { sanitizeErrorMessage, toPublicStatus } from "../utils/jobPresentation.js";
+
+export { sanitizeErrorMessage, toPublicStatus };
+
+const isServerlessRuntime = () => Boolean(process.env.VERCEL || process.env.VERCEL_ENV);
+
+async function runServerlessExtractionIfPending(paperId) {
+  if (!isServerlessRuntime()) return null;
+
+  const claimedJob = await extractionJobRepo.claimJobForPaper(null, {
+    paperId,
+    workerId: `vercel-${process.pid}`,
+    leaseDurationSeconds: 55,
+  });
+  if (!claimedJob) return null;
+
+  try {
+    await processExtractionJob({
+      job: claimedJob,
+      leaseDurationSeconds: 55,
+      // Must finish inside the function's maxDuration, otherwise the platform kills
+      // the invocation mid-job and every attempt dies the same way.
+      maxJobDurationMs: Number(process.env.EXTRACTION_MAX_DURATION_MS) || 50_000,
+    });
+  } catch (err) {
+    // processExtractionJob already recorded the failure on the job row.
+    console.error(
+      `[PaperAssetService] Serverless extraction failed paper=${paperId} job=${claimedJob.id} code=${err.code || "UNKNOWN"}: ${err.message}`
+    );
+  }
+
+  return extractionJobRepo.findLatestJobByPaperId(paperId);
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -60,8 +95,10 @@ function validateAssetType(assetType) {
 
 /**
  * Helper to strip internal/secure fields from a job row before returning it to the client.
+ * Lease/worker identifiers never leave the server. The error text is exposed only
+ * after sanitization so users can see *why* processing failed.
  */
-function sanitizeJob(job) {
+function sanitizeJob(job, publicStatus = toPublicStatus(job)) {
   if (!job) return null;
   const {
     lease_token,
@@ -71,7 +108,14 @@ function sanitizeJob(job) {
     started_at,
     ...publicFields
   } = job;
-  return publicFields;
+  const safeError = sanitizeErrorMessage(error_message);
+  return {
+    ...publicFields,
+    status: publicStatus,
+    partial: publicStatus === "partial",
+    retryable: publicStatus === "failed",
+    error: safeError,
+  };
 }
 
 /**
@@ -102,7 +146,17 @@ export async function getExtractionStatus(paperId) {
     throw new PaperAssetError("Invalid paper ID format. Must be a valid UUID.", 400);
   }
 
-  const latestJob = await extractionJobRepo.findLatestJobByPaperId(paperId);
+  // Serverless has no supervisor loop, so nothing else would ever mark a job whose
+  // final attempt died (e.g. function timeout) as failed. Do it here, before reading.
+  if (isServerlessRuntime()) {
+    try {
+      await extractionJobRepo.recoverExhaustedJobs();
+    } catch (err) {
+      console.warn("[PaperAssetService] recoverExhaustedJobs failed:", err.message);
+    }
+  }
+
+  let latestJob = await extractionJobRepo.findLatestJobByPaperId(paperId);
   if (!latestJob) {
     return {
       status: "not_extracted",
@@ -111,40 +165,65 @@ export async function getExtractionStatus(paperId) {
     };
   }
 
-  // Map internal status to public API status
-  let publicStatus = latestJob.status;
-  if (publicStatus === "pending") publicStatus = "queued";
+  // In serverless runtimes (Vercel), no background supervisor loop is running,
+  // so execute pending/expired extraction jobs inline on status check.
+  if (
+    isServerlessRuntime() &&
+    (latestJob.status === "pending" ||
+      (latestJob.status === "processing" &&
+        latestJob.lease_expires_at &&
+        new Date(latestJob.lease_expires_at) < new Date()))
+  ) {
+    const updatedJob = await runServerlessExtractionIfPending(paperId);
+    if (updatedJob) latestJob = updatedJob;
+  }
 
+  const publicStatus = toPublicStatus(latestJob);
   return {
     status: publicStatus,
-    job: sanitizeJob({ ...latestJob, status: publicStatus }),
+    job: sanitizeJob(latestJob, publicStatus),
   };
 }
 
 /**
  * Requests or re‑triggers extraction for a paper.
  * Returns the job and a flag indicating whether it already existed.
+ *
+ * - An active (queued/processing/retrying) or completed job is returned as-is.
+ * - A *failed* job is retried by creating a fresh job with a fresh attempt budget.
+ *   (Previously the failed job was returned unchanged, so "retry" did nothing.)
  */
 export async function requestExtraction(paperId) {
   if (!isValidUUID(paperId)) {
     throw new PaperAssetError("Invalid paper ID format. Must be a valid UUID.", 400);
   }
 
+  const respond = (job, alreadyExists) => ({
+    job: sanitizeJob(job),
+    alreadyExists,
+  });
+
   // First, look for any existing job (including completed/failed)
-  const latestJob = await extractionJobRepo.findLatestJobByPaperId(paperId);
-  if (latestJob) {
-    // Return the existing job – map pending to queued for public view
-    const publicStatus = latestJob.status === "pending" ? "queued" : latestJob.status;
-    return { job: sanitizeJob({ ...latestJob, status: publicStatus }), alreadyExists: true };
+  let latestJob = await extractionJobRepo.findLatestJobByPaperId(paperId);
+  if (latestJob && latestJob.status !== "failed") {
+    if (isServerlessRuntime() && latestJob.status === "pending") {
+      const updatedJob = await runServerlessExtractionIfPending(paperId);
+      if (updatedJob) latestJob = updatedJob;
+    }
+    return respond(latestJob, true);
   }
 
-  // No job exists – attempt to create a new one
+  // No job exists, or the latest one failed – create a new one
   try {
-    const job = await extractionJobRepo.createExtractionJob(null, {
+    let job = await extractionJobRepo.createExtractionJob(null, {
       paperId,
       maxAttempts: 3,
     });
-    return { job: sanitizeJob(job), alreadyExists: false };
+    if (isServerlessRuntime()) {
+      const updatedJob = await runServerlessExtractionIfPending(paperId);
+      if (updatedJob) job = updatedJob;
+    }
+    return respond(job, false);
   } catch (error) {
     // Handle race condition where another request created the job first
     if (
@@ -155,8 +234,7 @@ export async function requestExtraction(paperId) {
       // Fetch the job that won the race
       const activeJob = await extractionJobRepo.findActiveJobByPaperId(paperId);
       if (activeJob) {
-        const publicStatus = activeJob.status === "pending" ? "queued" : activeJob.status;
-        return { job: sanitizeJob({ ...activeJob, status: publicStatus }), alreadyExists: true };
+        return respond(activeJob, true);
       }
     }
     // Propagate unexpected errors
@@ -180,8 +258,15 @@ export async function getAssetBinary(paperId, assetId) {
     throw new PaperAssetError("Asset not found.", 404);
   }
 
-  const filePath = resolveAssetFilePath(asset);
-  return { asset, filePath };
+  try {
+    const filePath = resolveAssetFilePath(asset);
+    return { asset, filePath, storageKey: asset.file_path };
+  } catch (err) {
+    if (err instanceof PaperAssetError && err.statusCode === 404 && storageService.getProvider() !== "local") {
+      return { asset, filePath: null, storageKey: asset.file_path };
+    }
+    throw err;
+  }
 }
 
 /**

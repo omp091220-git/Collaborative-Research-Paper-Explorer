@@ -14,14 +14,21 @@
 
 import path from "node:path";
 import fs from "node:fs";
+import os from "node:os";
 import { Worker } from "node:worker_threads";
 import pool from "../config/database.js";
+import { storageService } from "../services/storage.service.js";
 import { LeaseHeartbeat } from "./leaseHeartbeat.js";
 import { commitExtractionJobTransaction } from "./atomicPersistence.js";
 import { releaseJobForRetry, failJob } from "../repositories/extractionJob.repository.js";
 import { cleanStagingDirectory } from "../utils/assetStagingManager.js";
 import { DEFAULT_RENDER_SCALE } from "../utils/regionCropper.js";
 import { fileURLToPath } from "node:url";
+import { pipeline } from "node:stream/promises";
+import { UPLOADS_DIR } from "../config/storage.js";
+import { withRetry, isTransientError } from "../utils/retry.js";
+import { executeExtraction } from "./extractionWorkerThread.js";
+import { isValidPdf } from "../utils/pdfValidator.js";
 
 // Resolve __dirname for ESM
 const __filename = fileURLToPath(import.meta.url);
@@ -30,9 +37,9 @@ const __dirname = path.dirname(__filename);
 // Repository root: three levels up from backend/src/workers -> backend -> repo root
 const REPO_ROOT = path.resolve(__dirname, "../../..");
 
-// Repository-root-based directory defaults
-export const DEFAULT_STAGING_BASE_DIR = path.resolve(REPO_ROOT, "uploads/assets/.staging");
-export const DEFAULT_CANONICAL_BASE_DIR = path.resolve(REPO_ROOT, "uploads/assets");
+// Directory defaults (uses os.tmpdir() in serverless environments via UPLOADS_DIR)
+export const DEFAULT_STAGING_BASE_DIR = path.resolve(UPLOADS_DIR, "assets/.staging");
+export const DEFAULT_CANONICAL_BASE_DIR = path.resolve(UPLOADS_DIR, "assets");
 
 // Default worker script resolved relative to this file's directory
 const DEFAULT_WORKER_SCRIPT = path.resolve(__dirname, "extractionWorkerThread.js");
@@ -106,6 +113,11 @@ export async function processExtractionJob({
   let timeoutTimer = null;
   let workerTerminationTimer = null;
   let stopHeartbeatPromise = null;
+  // Declared in function scope (NOT inside `try`) so the `finally` block can see it.
+  // Previously this was a block-scoped `let` inside `try`, so `finally` threw a
+  // ReferenceError on every job: the DB client was never released, the worker was
+  // never terminated, and the real error was replaced by the ReferenceError.
+  let tempCloudPdfPath = null;
 
   const stopHeartbeat = async () => {
     if (!heartbeat) return;
@@ -160,10 +172,71 @@ export async function processExtractionJob({
     });
     heartbeat.start();
 
-    // 2. Resolve PDF path
-    const pdfPath = resolvePaperPdfPath(job.paper_file_path);
+    // 2. Resolve PDF path (download from ImageKit / cloud storage if not present locally)
+    let pdfPath = resolvePaperPdfPath(job.paper_file_path);
+    if (!fs.existsSync(pdfPath) && (job.paper_imagekit_url || storageService.getProvider() !== "local")) {
+      tempCloudPdfPath = path.join(os.tmpdir(), `crpe-extract-${job.paper_id}-${Date.now()}.pdf`);
+      let found = false;
+      try {
+        // Transient network / 5xx / 429 errors are retried with backoff here; they
+        // must NOT be reported as "PDF not found" (a permanent, non-retryable error).
+        found = await withRetry(
+          async () => {
+            const streamRes = await storageService.getFileStream(job.paper_file_path, {
+              url: job.paper_imagekit_url || null,
+              fileId: job.paper_imagekit_file_id || null,
+            });
+            if (streamRes?.stream) {
+              // Stream to disk instead of buffering the whole PDF in memory.
+              await pipeline(streamRes.stream, fs.createWriteStream(tempCloudPdfPath));
+              return true;
+            }
+            if (job.paper_imagekit_url && /^https?:\/\//i.test(job.paper_imagekit_url)) {
+              const directRes = await fetch(job.paper_imagekit_url, {
+                signal: AbortSignal.timeout(30_000),
+              });
+              if (directRes.status === 404) return false;
+              if (!directRes.ok) {
+                throw new Error(`Direct PDF URL fetch failed with status ${directRes.status}.`);
+              }
+              const buf = Buffer.from(await directRes.arrayBuffer());
+              await fs.promises.writeFile(tempCloudPdfPath, buf);
+              return true;
+            }
+            return false; // definitively missing
+          },
+          {
+            attempts: 3,
+            baseDelayMs: 750,
+            maxDelayMs: 6000,
+            onAttemptFailed: ({ attempt, attempts, error, delayMs, willRetry }) =>
+              console.warn(
+                `[ExtractionProcessor] job=${job.id} paper=${job.paper_id} PDF fetch attempt ${attempt}/${attempts} failed: ${error.message}` +
+                  (willRetry ? ` (retrying in ${delayMs}ms)` : " (giving up)")
+              ),
+          }
+        );
+      } catch (cloudFetchErr) {
+        const err = new Error(`Could not download the PDF from storage: ${cloudFetchErr.message}`);
+        err.code = "PDF_FETCH_FAILED";
+        // Retry at the job level only if the underlying failure was transient.
+        err.retryable = isTransientError(cloudFetchErr);
+        err.cause = cloudFetchErr;
+        throw err;
+      }
+      if (found) {
+        const validPdf = await isValidPdf(tempCloudPdfPath);
+        if (!validPdf) {
+          const err = new Error("Retrieved file from storage is not a valid PDF.");
+          err.code = "INVALID_PDF_CONTENT";
+          err.retryable = false;
+          throw err;
+        }
+        pdfPath = tempCloudPdfPath;
+      }
+    }
     if (!fs.existsSync(pdfPath)) {
-      const err = new Error(`Source PDF file not found at: ${pdfPath}`);
+      const err = new Error("The source PDF could not be found in storage. It may have been deleted.");
       err.code = "PDF_NOT_FOUND";
       throw err;
     }
@@ -180,6 +253,30 @@ export async function processExtractionJob({
     }, maxJobDurationMs);
     if (timeoutTimer.unref) timeoutTimer.unref();
 
+    const isServerlessInline =
+      Boolean(process.env.VERCEL || process.env.VERCEL_ENV) &&
+      workerScriptPath === DEFAULT_WORKER_SCRIPT;
+
+    let extractionResult;
+    if (isServerlessInline) {
+      // Run extraction inline in serverless environments so @vercel/nft bundles
+      // extractionWorkerThread.js, pdfjs-dist, and @napi-rs/canvas via static import.
+      const cancellationRef = { isCancelled: false };
+      registerCancelHandler(() => {
+        isCancelled = true;
+        cancellationRef.isCancelled = true;
+      });
+      extractionResult = await executeExtraction({
+        jobId: job.id,
+        attemptId,
+        paperId: job.paper_id,
+        pdfPath,
+        stagingBaseDir,
+        renderScale,
+        onProgress,
+        cancellationRef,
+      });
+    } else {
     // 4. Spawn Worker Thread with clean execArgv
     worker = new Worker(workerScriptPath, { execArgv: [] });
 
@@ -190,7 +287,7 @@ export async function processExtractionJob({
     }
 
     // 5. Await extraction completion from Worker Thread
-    const extractionResult = await new Promise((resolve, reject) => {
+    extractionResult = await new Promise((resolve, reject) => {
       let settled = false;
 
       const safeResolve = (val) => {
@@ -262,6 +359,7 @@ export async function processExtractionJob({
         },
       });
     });
+    }
 
     if (timeoutTimer) {
       clearTimeout(timeoutTimer);
@@ -336,30 +434,57 @@ export async function processExtractionJob({
     // Clean up temporary attempt staging
     await cleanStagingDirectory(job.id, attemptId, stagingBaseDir).catch(() => {});
 
-    // Evaluate retry policy
+    // Evaluate retry policy.
+    // Permanent failures are never retried: another attempt cannot succeed.
+    const NON_RETRYABLE_CODES = new Set([
+      "PDF_NOT_FOUND",
+      "LEASE_FENCING_FAILED",
+      "LEASE_LOST_ON_COMPLETION",
+      "LEASE_LOST_BEFORE_PERSISTENCE",
+      // The same PDF will hit the same wall-clock limit again.
+      "JOB_EXECUTION_TIMEOUT",
+    ]);
+    const attemptsMade = Number(job.attempts) || 1;
+    const maxAttempts = Number(job.max_attempts) || 3;
     const canRetry =
-      (job.attempts < job.max_attempts) &&
-      err.code !== "PDF_NOT_FOUND" &&
-      err.code !== "LEASE_FENCING_FAILED" &&
-      err.code !== "LEASE_LOST_ON_COMPLETION" &&
-      err.code !== "LEASE_LOST_BEFORE_PERSISTENCE";
+      attemptsMade < maxAttempts &&
+      err.retryable !== false &&
+      !NON_RETRYABLE_CODES.has(err.code);
 
-    if (canRetry) {
-      await releaseJobForRetry(client, {
-        jobId: job.id,
-        leaseToken: job.lease_token,
-        errorMessage: err.message,
-      }).catch(() => {});
-    } else {
-      await failJob(client, {
-        jobId: job.id,
-        leaseToken: job.lease_token,
-        errorMessage: err.message,
-      }).catch(() => {});
+    // Keep a compact per-attempt error history (previous attempts + this one).
+    const previous = typeof job.error_message === "string" ? job.error_message.trim() : "";
+    const thisAttempt = `[attempt ${attemptsMade}/${maxAttempts}${err.code ? ` ${err.code}` : ""}] ${err.message}`;
+    const errorMessage = [previous, thisAttempt].filter(Boolean).join("\n").slice(-1800);
+
+    console.error(
+      `[ExtractionProcessor] job=${job.id} paper=${job.paper_id} attempt=${attemptsMade}/${maxAttempts} ` +
+        `code=${err.code || "UNKNOWN"} retryable=${canRetry}: ${err.message}`
+    );
+
+    let transitioned = false;
+    try {
+      transitioned = canRetry
+        ? await releaseJobForRetry(client, { jobId: job.id, leaseToken: job.lease_token, errorMessage })
+        : await failJob(client, { jobId: job.id, leaseToken: job.lease_token, errorMessage });
+    } catch (stateErr) {
+      console.error(`[ExtractionProcessor] job=${job.id} could not record failure state: ${stateErr.message}`);
+    }
+    if (!transitioned) {
+      // The lease had already expired, so the fenced update did not apply. The job
+      // stays 'processing' with an expired lease and will be re-claimed (or failed by
+      // recoverExhaustedJobs) rather than being lost.
+      console.warn(`[ExtractionProcessor] job=${job.id} state transition skipped (lease expired or lost).`);
     }
 
     throw err;
   } finally {
+    if (tempCloudPdfPath) {
+      try {
+        if (fs.existsSync(tempCloudPdfPath)) fs.unlinkSync(tempCloudPdfPath);
+      } catch {
+        // ignore temp cleanup errors
+      }
+    }
     if (timeoutTimer) {
       clearTimeout(timeoutTimer);
       timeoutTimer = null;
@@ -369,7 +494,11 @@ export async function processExtractionJob({
       await worker.terminate().catch(() => {});
     }
     if (ownClient && client) {
-      client.release();
+      try {
+        client.release();
+      } catch {
+        // already released
+      }
     }
   }
 }
