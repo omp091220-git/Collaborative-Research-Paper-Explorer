@@ -31,43 +31,15 @@ export default function Navbar({ onToggleSidebar, onOpenUpload, sidebarCollapsed
   const [globalQuery, setGlobalQuery] = useState(() => searchParams.get('q') || '');
   const searchInputRef = useRef(null);
 
+  const canUpload = hasPermission('papers:upload') || isAdmin;
+
   useEffect(() => {
     if (location.pathname === '/explore') {
       setGlobalQuery(searchParams.get('q') || '');
     }
   }, [location.pathname, searchParams]);
 
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (
-        e.key === '/' &&
-        !e.metaKey &&
-        !e.ctrlKey &&
-        !e.altKey &&
-        !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName) &&
-        !document.activeElement?.isContentEditable
-      ) {
-        e.preventDefault();
-        searchInputRef.current?.focus();
-      }
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, []);
-
-  const handleGlobalSearchSubmit = (e) => {
-    e.preventDefault();
-    const trimmed = globalQuery.trim();
-    if (trimmed) {
-      navigate(`/explore?q=${encodeURIComponent(trimmed)}`);
-    } else {
-      navigate('/explore');
-    }
-  };
-
-  const canUpload = hasPermission('papers:upload') || isAdmin;
-
-  // Global "/" shortcut to jump to Explore / Search when not typing in an input
+  // Global "/" shortcut to focus search (or jump to Explore on mobile) & Escape to close menu
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -79,7 +51,11 @@ export default function Navbar({ onToggleSidebar, onOpenUpload, sidebarCollapsed
           document.activeElement?.isContentEditable;
         if (!isEditable) {
           e.preventDefault();
-          navigate('/explore');
+          if (searchInputRef.current && searchInputRef.current.offsetParent !== null) {
+            searchInputRef.current.focus();
+          } else {
+            navigate('/explore');
+          }
         }
       } else if (e.key === 'Escape' && profileDropdownOpen) {
         setProfileDropdownOpen(false);
@@ -88,6 +64,16 @@ export default function Navbar({ onToggleSidebar, onOpenUpload, sidebarCollapsed
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [navigate, profileDropdownOpen]);
+
+  const handleGlobalSearchSubmit = (e) => {
+    e.preventDefault();
+    const trimmed = globalQuery.trim();
+    if (trimmed) {
+      navigate(`/explore?q=${encodeURIComponent(trimmed)}`);
+    } else {
+      navigate('/explore');
+    }
+  };
 
   const handleLogout = async () => {
     try {
@@ -135,10 +121,10 @@ export default function Navbar({ onToggleSidebar, onOpenUpload, sidebarCollapsed
           </Link>
         </div>
 
-        {/* Middle: Global Quick Search */}
-        <form onSubmit={handleGlobalSearchSubmit} className="hidden md:flex flex-1 max-w-md mx-4">
+        {/* Middle: Global Quick Search (Desktop & Tablet) */}
+        <form onSubmit={handleGlobalSearchSubmit} className="hidden md:flex flex-1 max-w-md min-w-0">
           <div className="relative w-full flex items-center">
-            <Search className="absolute left-3.5 w-4 h-4 text-theme-muted pointer-events-none" />
+            <Search className="absolute left-3.5 w-4 h-4 text-theme-muted pointer-events-none shrink-0" />
             <input
               ref={searchInputRef}
               type="search"
@@ -146,7 +132,7 @@ export default function Navbar({ onToggleSidebar, onOpenUpload, sidebarCollapsed
               onChange={(e) => setGlobalQuery(e.target.value)}
               placeholder="Search papers, topics, authors..."
               aria-label="Search papers, topics, authors"
-              className="w-full pl-10 pr-10 py-2 text-sm text-theme-main placeholder:text-theme-muted bg-theme-secondary border border-white/10 rounded-xl hover:border-violet-500/40 focus:outline-none focus:ring-2 focus:ring-violet-500/30 focus:border-violet-500 transition-all shadow-2xs"
+              className="w-full h-9 pl-10 pr-10 text-sm text-theme-main placeholder:text-theme-muted bg-theme-secondary border border-theme-subtle rounded-xl hover:border-violet-500/40 focus:outline-none focus:ring-2 focus:ring-violet-500/30 focus:border-violet-500 transition-all shadow-2xs"
             />
             {globalQuery ? (
               <button
@@ -159,12 +145,12 @@ export default function Navbar({ onToggleSidebar, onOpenUpload, sidebarCollapsed
                   searchInputRef.current?.focus();
                 }}
                 aria-label="Clear search"
-                className="absolute right-2.5 p-1 text-theme-muted hover:text-theme-main rounded-lg hover:bg-white/10 transition cursor-pointer"
+                className="absolute right-2.5 p-1 text-theme-muted hover:text-theme-main rounded-lg hover-theme transition cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             ) : (
-              <kbd className="hidden lg:inline-flex items-center gap-0.5 px-2 py-0.5 text-[11px] font-mono font-bold text-theme-muted bg-theme-elevated border border-white/10 rounded-lg shadow-2xs absolute right-2.5 pointer-events-none">
+              <kbd className="hidden lg:inline-flex items-center px-1.5 py-0.5 text-[11px] font-mono font-bold text-theme-muted bg-theme-elevated border border-theme-subtle rounded-md shrink-0 absolute right-2.5 pointer-events-none">
                 /
               </kbd>
             )}
